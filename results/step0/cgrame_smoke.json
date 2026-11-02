@@ -1,0 +1,98 @@
+{
+  "benchmark": "microbench/mac",
+  "arch": "adres rows=4 cols=4",
+  "dfg_generated": true,
+  "iterations_checked": 31,
+  "required_sims": [
+    "verilator_dc0",
+    "verilator_dc1"
+  ],
+  "runs": [
+    {
+      "mapper": "ClusteredMapper",
+      "ii": 1,
+      "map_time_s": 0.93,
+      "mapped": true,
+      "verilog": true,
+      "testbench": true,
+      "bitstream_bits": 865,
+      "dont_care_bits": 229,
+      "out_pin": 3,
+      "verilator_dc0": {
+        "config_cycles": 867,
+        "ii": 1,
+        "iterations_checked": 31,
+        "latency_cycles": 6,
+        "first_output": -4472,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted twice",
+        "pass": true
+      },
+      "verilator_dc1": {
+        "config_cycles": 867,
+        "ii": 1,
+        "iterations_checked": 31,
+        "latency_cycles": 6,
+        "first_output": -4472,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted twice",
+        "pass": true
+      },
+      "icarus_raw": {
+        "config_cycles": 867,
+        "ii": 1,
+        "iterations_checked": 31,
+        "latency_cycles": 6,
+        "first_output": -4472,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted twice",
+        "pass": true
+      }
+    },
+    {
+      "mapper": "ClusteredMapper",
+      "ii": 2,
+      "map_time_s": 7.91,
+      "mapped": true,
+      "verilog": true,
+      "testbench": true,
+      "bitstream_bits": 1730,
+      "dont_care_bits": 540,
+      "out_pin": 3,
+      "verilator_dc0": {
+        "config_cycles": 1732,
+        "ii": 2,
+        "iterations_checked": 31,
+        "latency_cycles": 5,
+        "first_output": -2236,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted once",
+        "pass": true
+      },
+      "verilator_dc1": {
+        "config_cycles": 1732,
+        "ii": 2,
+        "iterations_checked": 31,
+        "latency_cycles": 5,
+        "first_output": -2236,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted once",
+        "pass": true
+      },
+      "icarus_raw": {
+        "config_cycles": 1732,
+        "ii": 2,
+        "iterations_checked": 31,
+        "latency_cycles": null,
+        "first_output": null,
+        "a0_times_b0": -2236,
+        "fill_transient": null,
+        "pass": false
+      }
+    }
+  ],
+  "skipped": [
+    "ILPMapper (no Gurobi license mounted)"
+  ],
+  "pass": true
+}

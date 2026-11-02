@@ -1,0 +1,52 @@
+{
+  "generated_line": "assign c = $signed(a) >>> b;",
+  "cases": [
+    {
+      "a": -100,
+      "shift": 3,
+      "patched": -13,
+      "unpatched": 536870899,
+      "expected": -13,
+      "patched_ok": true,
+      "unpatched_ok": false
+    },
+    {
+      "a": -1,
+      "shift": 1,
+      "patched": -1,
+      "unpatched": 2147483647,
+      "expected": -1,
+      "patched_ok": true,
+      "unpatched_ok": false
+    },
+    {
+      "a": -32768,
+      "shift": 13,
+      "patched": -4,
+      "unpatched": 524284,
+      "expected": -4,
+      "patched_ok": true,
+      "unpatched_ok": false
+    },
+    {
+      "a": 12345,
+      "shift": 4,
+      "patched": 771,
+      "unpatched": 771,
+      "expected": 771,
+      "patched_ok": true,
+      "unpatched_ok": true
+    },
+    {
+      "a": -2147483648,
+      "shift": 31,
+      "patched": -1,
+      "unpatched": 1,
+      "expected": -1,
+      "patched_ok": true,
+      "unpatched_ok": false
+    }
+  ],
+  "patched_all_correct": true,
+  "unpatched_wrong_on_negative": true
+}

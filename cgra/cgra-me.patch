@@ -1,0 +1,33 @@
+diff --git a/cmake/FindGurobi.cmake b/cmake/FindGurobi.cmake
+index 2acaf8b..3965314 100644
+--- a/cmake/FindGurobi.cmake
++++ b/cmake/FindGurobi.cmake
+@@ -58,10 +58,13 @@ if (DEFINED GUROBI_HOME)
+         set(GUROBI_CXX_ABI "c++")
+     endif()
+ 
++    # world-model-cgra: recent Gurobi releases ship libgurobi_c++.a / libgurobi_g++8.5.a
++    # instead of libgurobi_g++5.2.a; accept any of them (CGRAME-ISSUES #2).
++    file(GLOB GUROBI_LIB_DIRS "${GUROBI_HOME}/*/lib/")
+     find_library(
+         GUROBI_CXXLIB
+-        NAMES libgurobi_${GUROBI_CXX_ABI}.a
+-        PATHS ${GUROBI_HOME}/*/lib/
++        NAMES libgurobi_${GUROBI_CXX_ABI}.a libgurobi_c++.a libgurobi_g++8.5.a
++        PATHS ${GUROBI_LIB_DIRS}
+         NO_DEFAULT_PATH
+     )
+ else()
+diff --git a/src/core/ModuleFuncUnit.cpp b/src/core/ModuleFuncUnit.cpp
+index c2d8598..3337a7b 100644
+--- a/src/core/ModuleFuncUnit.cpp
++++ b/src/core/ModuleFuncUnit.cpp
+@@ -29,7 +29,7 @@ const std::map<OpGraphOpCode, LLVMMode> FuncUnit::all_modes =
+     {OpCode::XOR,    {"op_xor",      "xor",         {"assign c = a ^ b;"},      "xor_sel"}},
+     {OpCode::SHL,    {"op_shl",      "shl",         {"assign c = a << b;"},     "shl_sel"}},
+     {OpCode::LSHR,   {"op_lshr",     "lshr",        {"assign c = a >> b;"},     "lshr_sel"}},
+-    {OpCode::ASHR,   {"op_ashr",     "ashr",        {"assign c = a >>> b;"},    "ashr_sel"}},
++    {OpCode::ASHR,   {"op_ashr",     "ashr",        {"assign c = $signed(a) >>> b;"}, "ashr_sel"}},
+     {OpCode::CONST,  {"op_const",    "const",       {"//const;"},               "const_sel"}},
+     {OpCode::LOAD,   {"op_load",     "load",        {"//load;"},                "load_sel"}},
+     {OpCode::STORE,  {"op_store",    "store",       {"//store;"},               "store_sel"}},

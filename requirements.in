@@ -1,0 +1,30 @@
+# Host Python environment (Python 3.11). Compiled to requirements.lock with:
+#   uv pip compile --universal --python-version 3.11 requirements.in -o requirements.lock
+#
+# DreamerV3 @ e01491f, CPU-only. Upstream requirements.txt minus the CUDA/NVIDIA,
+# ALE and autorom lines, and minus packages the code never imports
+# (granular, jaxtyping, google-resumable-media, ipdb, tqdm).
+jax==0.4.33
+jaxlib==0.4.33
+numpy==1.26.4
+ninjax==3.5.1
+elements==3.19.1
+portal==3.7.0
+scope==0.6.0
+chex
+optax
+einops
+colored_traceback
+av
+ruamel.yaml
+cloudpickle
+psutil
+# DeepMind Control Suite (dmc_walker_walk)
+dm-control==1.0.28
+mujoco==3.3.0
+# Project
+pyyaml
+pytest
+matplotlib
+# GPU baseline: PyTorch MPS on macOS, CUDA on Linux if present
+torch

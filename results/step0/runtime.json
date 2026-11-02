@@ -1,0 +1,12 @@
+{
+  "setup": {
+    "exit_code": 0,
+    "platform": "Darwin arm64",
+    "wall_s": 49.4
+  },
+  "verify-step0": {
+    "exit_code": 0,
+    "platform": "Darwin arm64",
+    "wall_s": 111.6
+  }
+}

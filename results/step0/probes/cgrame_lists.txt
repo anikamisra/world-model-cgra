@@ -1,0 +1,193 @@
+$ cgrame --mapper-list
+CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
+Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
+For research and academic purposes only. Commercial use is prohibited.
+Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
+Compiled: Nov  2 2026 17:35:53
+
+The list of registered mappers follows. The currently selected mapper is BothSmallTimeThenHeurFullTime
+BothSmallTimeThenHeurFullTime
+	In parallel, runs both ILPHeuristicMapper and ILPMapper with a short timeout, then ILPHeuristicMapper with the full timeout while running ILPMapper with a capped timeout. Any successful & correct mapping is returned
+ClusteredMapper
+	Clustered mapper.
+	
+ILPHeuristicMapper
+	Iteratively considers more flexibility.
+	Initially presented in 'Generic Connectivity-Based CGRA Mapping via Integer Linear Programming' (FCCM 2019)
+ILPMapper
+	Fully encode the mapping problem in an ILP.
+	Initially presented in 'An Architecture-Agnostic Integer Linear Programming Approach to CGRA Mapping' (DAC 2018)
+
+$ cgrame --arch-list
+CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
+Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
+For research and academic purposes only. Commercial use is prohibited.
+Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
+Compiled: Nov  2 2026 17:35:53
+
+List of C++ CGRA Architectures: [ID: description]
+1: Adres CGRA Architecture
+2: HyCUBE CGRA Architecture
+3: Elastic RIKEN Architecture
+adres: Adres CGRA Architecture
+elastic_RIKEN: Elastic RIKEN Architecture
+hycube: HyCUBE CGRA Architecture
+
+$ cgrame --arch-opts-list adres
+CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
+Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
+For research and academic purposes only. Commercial use is prohibited.
+Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
+Compiled: Nov  2 2026 17:35:53
+
+List of options and defaults for architecture `adres' - `Adres CGRA Architecture'
+{
+                   II = 1
+                 cols = 4
+            extra_mem = 0
+                 frac = 0
+                fu_II = 1
+           fu_latency = 0
+              fu_type = 0
+  num_const_addresses = 0
+               op_div = 0
+              pe_conn = 15
+                 pred = 0
+          pred_scheme = partial
+           reg_bypass = 0
+              rf_cols = 1
+              rf_rows = 1
+                 rows = 4
+               toroid = 1
+}
+
+$ cgrame --arch-opts-list hycube
+CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
+Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
+For research and academic purposes only. Commercial use is prohibited.
+Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
+Compiled: Nov  2 2026 17:35:53
+
+List of options and defaults for architecture `hycube' - `HyCUBE CGRA Architecture'
+{
+                   II = 1
+                 cols = 4
+            extra_mem = 0
+                fu_II = 1
+           fu_latency = 0
+  num_const_addresses = 0
+              pe_conn = 15
+                  phi = 0
+                 pred = 0
+          pred_scheme = partial
+                 rows = 4
+}
+
+$ cgrame -m ClusteredMapper --mapper-help
+CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
+Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
+For research and academic purposes only. Commercial use is prohibited.
+Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
+Compiled: Nov  2 2026 17:35:53
+
+Help for mapper `ClusteredMapper':
+
+Clustered mapper.
+
+
+The following argument and argument regular expressions are allowed:
+
+Arg `arch_id': 
+  configured value: `'
+
+Arg `cluster': Flag to set if the benchmark gets clustered or no
+  configured value: `true'
+
+Arg `cost_function': Placement cost function could be 0 (BoundaryBox cost) or 1 (Scheduling cost)
+  configured value: `1'
+
+Arg `fanout_threshold': Sets the threshold of acceptable fanout
+  configured value: `5'
+
+Arg `hfactor_factor': history factor increment
+  configured value: `1.010000'
+
+Arg `initial_hfactor': History factor
+  configured value: `0.200000'
+
+Arg `initial_pfactor': Initial FU and routing overuse penalty
+  configured value: `0.010000'
+
+Arg `initial_temperature_method': Temperature that the anneal starts at
+  configured value: `'
+
+Arg `pfactor_factor': Multiplicative factor for overuse penalty, per iteration
+  configured value: `1.070000'
+
+Arg `progress_dump_filename': File to dump csv data status of each iteration. Empty disables.
+  configured value: `'
+
+Arg `ram_ports': Set the number of ram ports
+  configured value: `0'
+
+Arg `seed': 
+  configured value: `10'
+
+Arg `swap_factor': Swaps per op node, per iteration
+  configured value: `10'
+
+Arg `verbosity': 
+  configured value: `3'
+
+$ cgrame -m ILPMapper --mapper-help
+CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
+Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
+For research and academic purposes only. Commercial use is prohibited.
+Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
+Compiled: Nov  2 2026 17:35:53
+
+Help for mapper `ILPMapper':
+
+Fully encode the mapping problem in an ILP.
+Initially presented in 'An Architecture-Agnostic Integer Linear Programming Approach to CGRA Mapping' (DAC 2018)
+
+The following argument and argument regular expressions are allowed:
+
+Arg `enable_lazy_constraint_.*': boolean, controls whether the constraint group that follows is added lazily
+  (no matching options passed)
+
+Arg `enable_topological_order_costing_by_max': 
+  configured value: `0'
+
+Arg `enable_topological_order_costing_by_sum': 
+  configured value: `0'
+
+Arg `enable_topological_order_mode': 
+  configured value: `0'
+
+Arg `lazy_constraint_add_mode': 
+  configured value: `0'
+
+Arg `max_threads': 
+  configured value: `1'
+
+Arg `mip_gap': Relative threshold on the difference between the primal and dual cost functions to consider a solution optimal
+  configured value: `0.200000'
+
+Arg `model_IIS_dump_filename': 
+  configured value: `'
+
+Arg `model_dump_filename': 
+  configured value: `'
+
+Arg `per_value_topological_order_variables': 
+  configured value: `0'
+
+Arg `seed': 
+  configured value: `0'
+
+Arg `solution_limit': Maximum number of solutions that will be considered before giving up and taking the lowest cost one found. Larger values generally lead to more optimal solutions.
+  configured value: `1'
+
+Arg `verbosity': 
+  configured value: `3'

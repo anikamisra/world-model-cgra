@@ -69,6 +69,9 @@ fi
 
 echo "== container: $WMCGRA_HW_IMAGE"
 if docker image inspect "$WMCGRA_HW_IMAGE" >/dev/null 2>&1; then
+  size_mb=$(( $(docker image inspect "$WMCGRA_HW_IMAGE" --format '{{.Size}}') / 1000000 ))
+  report OK "hw image" "$WMCGRA_HW_IMAGE (${size_mb} MB)" \
+    "$(docker image inspect "$WMCGRA_HW_IMAGE" --format '{{.Os}}/{{.Architecture}}')"
   "$WMCGRA_REPO/scripts/hw.sh" bash -s <<'EOF_IN' || fail=1
 fail=0
 arch=$(uname -m)

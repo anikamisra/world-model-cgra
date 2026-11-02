@@ -4,7 +4,7 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 
 - **Overview:** to be completed in Step 6.
 - Step 0: Environment, scaffolding, toolchain proof
-- Step 1: Golden model and numerics (pending)
+- Step 1: Golden model and numerics
 - Step 2: Workload, vectors, accuracy report, baselines (pending)
 - Step 3: CGRA kernels and mapping (pending)
 - Step 4: RTL integration (pending)
@@ -118,3 +118,101 @@ These are recorded in `docs/RSSM_team_plan.md` §10.
 - **CGRA-ME location:** `CGRA_ME_ROOT` defaults to the folder next to the repo.
 - **Testbench check:** "the testbench passes" means our cocotb harness around CGRA-ME's generated configurator. CGRA-ME doesn't generate a self-checking testbench.
 - **ILPMapper:** not exercised yet; it needs a Gurobi WLS license to be mounted.
+
+---
+
+## Step 1: Golden model and numerics
+
+### What and why
+Step 1 builds the reference that every later step is checked against:
+- a float32 port of the GRU step and of the host-side part of DreamerV3's `RSSM._core`;
+- a bit-accurate integer model of the fixed-point kernel in spec §3.1, including closed-loop rollouts (§3.2);
+- the hex-vector writer that the RTL testbenches load (§3.3).
+
+The C kernel (Step 3) and the RTL (Steps 4–5) must match `golden/fixed.py` bit for bit.
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `params/gru_params.yaml` | Single source of truth: B, blocks, Q formats, tanh segmentation, host address map |
+| `params/gen_params.py` | Generates `golden/params.py` and `rtl/gru_params_pkg.sv`; `--check` fails if they are stale |
+| `golden/float_ref.py` | `gru_block_step(x, h, W, b)`: rssm.py lines 152–158 in float32 |
+| `golden/host.py` | `host_f32`: float32 port of rssm.py lines 136–151; `core_step`: the whole `_core` for all 8 blocks |
+| `golden/fixed.py` | Integer model: `rnd_shift`, `sat`, `quantize`, `tanh_fx`, `sigmoid_fx`, `kernel_fx`, `rollout_fx` |
+| `golden/tanh_table.py`, `golden/tanh_table.hex` | The 256-word tanh table (128 bases, then 128 slopes) |
+| `golden/npz2hex.py` | Vector `.npz` → `W/b/x/h0/h_expect.hex` per block, plus `tanh_table.hex` |
+| `golden/dreamer_ref.py` | Builds the real `RSSM._core` through ninjax (size1m settings, float32) |
+| `golden/numerics.py` | Step 1 checks and the report `results/step1/numerics.{json,md}` |
+| `golden/tests/` | pytest suite (see "Pass criteria") |
+
+### How it works
+**Parameters.**
+- `gen_params.py` derives every constant from `params/gru_params.yaml`: formats, shifts (bias `<< 11`, accumulator `>> 13`, `r·c >> 15`, blend `>> 15`), the tanh segment shift and mask, and the address map.
+- Python and SystemVerilog therefore can't drift apart. The generated address map equals the §3.4 table (checked in `golden/tests/test_params_fresh.py`).
+
+**Float model.**
+- `host.host_f32` follows `_core` operation by operation, in float32:
+  1. the action soft-clip;
+  2. `dynin0/1/2` (Linear → RMSNorm with eps 1e-4 and scale only → SiLU);
+  3. concatenation with each block's own `deter` slice;
+  4. `dynhid0` (BlockLinear → RMSNorm over all 512 outputs → SiLU).
+- `float_ref.gru_block_step` is the GRU step. The gates are interleaved per block, so W_k is `dyngru/kernel[k]` (columns: reset | candidate | update), and b_k is `dyngru/bias[k·3B:(k+1)·3B]`.
+
+**Integer model.**
+- All arithmetic is int64, with explicit rounding (add half an LSB, then arithmetic shift, so ties round toward +∞) and saturation at every narrowing.
+- `kernel_fx` follows §3.1:
+  1. the accumulator `(b << 11) + Σ x·W`;
+  2. pre-activations `sat16(rnd(acc >> 13))`;
+  3. `r = sigmoid(pre_r)` and `c = tanh(sat16(rnd(r·pre_c >> 15)))`, then `u = sigmoid(pre_u)` (the −1 is folded into the update bias before quantizing);
+  4. the blend `h + rnd(u·(c − h) >> 15)`.
+- `tanh_fx` takes |x| in int64, so x = −16 doesn't overflow.
+- `rollout_fx` runs the closed loop of §3.2: the host model consumes the dequantized fixed-point h of the previous step.
+
+**Hex writer.**
+- `npz2hex.py` writes one 16-bit two's-complement word per line in address-map order: W row-major (`i·3B + j`), and x and h step-major.
+- The expected outputs come from `rollout_fx`, not from the float dump.
+
+### Results
+From `results/step1/numerics.md` (all values machine-written):
+
+| Check | Source |
+| --- | --- |
+| `float_ref` + `host.core_step` vs the real `RSSM._core`, 8 blocks, random init and inputs: max abs difference is under the 1e-5 limit | `results/step1/numerics.json` → `dreamer_core` |
+| tanh over all 65,536 Q4.11 inputs: max error is under the 4.0e-4 limit | `results/step1/numerics.json` → `activations.tanh_max_err` |
+| sigmoid over all 65,536 Q4.11 inputs: max error is under the 3.1e-4 limit | `results/step1/numerics.json` → `activations.sigmoid_max_err` |
+| One-step fixed vs float error on synthetic inputs at realistic scales: under the 2⁻⁹ limit | `results/step1/numerics.json` → `one_step_synthetic` |
+| pytest suite | `results/step1/tests.txt` |
+
+The measured values are in `results/step1/numerics.md`.
+
+**Observation.** `tanh_fx` is non-decreasing except for two 1-LSB dips per sign. They sit at the boundaries after segments 68 and 74, where base and slope (rounded independently, as §3.1 specifies) put the end of a segment 1 LSB above the next base. `sigmoid_fx` inherits them. This is a property of the frozen table and doesn't affect the error bounds. The test asserts that the dips are at most 1 LSB and occur only at segment boundaries.
+
+### Rerun from a fresh clone
+```sh
+make setup           # once (see Step 0)
+make verify-step1    # gen_params --check, pytest golden/tests, numerics report
+```
+Expected output ends with `verify-step1: PASS`. Wall time is recorded in `results/step1/runtime.json`. Optional: `python -m golden.npz2hex VECTOR.npz OUT_DIR [--params CORE.npz]` writes RTL vectors for a vector file.
+
+### Pass criteria (spec §6 Step 1)
+- `test_vs_dreamer.py`: `host.core_step` equals `RSSM._core` within 1e-5 on all 8 blocks. RSSM is instantiated through ninjax with size1m values, float32 compute, random init and inputs. Swapping two gates must break the match.
+- `test_activations.py`: tanh ≤ 4.0e-4 and sigmoid ≤ 3.1e-4 over all 65,536 inputs; the table definition is correct; the committed `golden/tanh_table.hex` is fresh.
+- `test_fixed_units.py`:
+  - rounding, including ties;
+  - saturation;
+  - float quantization;
+  - |−16| computed without overflow;
+  - the update bias folded before quantizing;
+  - the blend form, with h staying between h and c and so in Q0.15;
+  - the accumulator, requantization and gates, step by step.
+- `test_fixed_smoke.py`: synthetic one-step error ≤ 2⁻⁹ for 8 seeds.
+- `test_npz2hex.py`:
+  - hex round-trips to the same integers in address-map order;
+  - directed files use their own x;
+  - real-data files go through the host model in a closed loop.
+- `test_params_fresh.py`: the generated files are fresh, and the address map equals §3.4.
+
+### Deviations from the spec
+None in the kernel or the numerics. Two definitions the spec leaves open:
+- **Float → fixed quantization** uses the same round-half-up rule as every other narrowing, `sat(floor(x·2^frac + 0.5))`, computed in float64.
+- **Folding the −1** into the update bias happens in float64, before quantizing.

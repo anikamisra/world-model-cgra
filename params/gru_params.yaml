@@ -1,0 +1,34 @@
+# Single source of truth for the GRU-block kernel (docs/RSSM_team_plan.md §3.1 and §3.4).
+# params/gen_params.py turns this into golden/params.py and rtl/gru_params_pkg.sv;
+# `python params/gen_params.py --check` fails if those files are stale.
+
+preset: size1m
+deter: 512          # DreamerV3 rssm.deter for size1m
+blocks: 8           # rssm.blocks; one array instance runs one block
+B: 64               # block size = deter / blocks
+
+# Signed fixed-point formats: total bits and fractional bits (Qm.n with m + n + 1 = bits).
+formats:
+  h:    {bits: 16, frac: 15}   # state h_k, Q0.15
+  x:    {bits: 16, frac: 11}   # input x_k, Q4.11
+  w:    {bits: 16, frac: 13}   # weights W_k and bias b_k, Q2.13
+  acc:  {bits: 32, frac: 24}   # accumulator, Q7.24 (x*W has 11 + 13 = 24 fractional bits)
+  pre:  {bits: 16, frac: 11}   # gate pre-activations, Q4.11
+  act:  {bits: 16, frac: 15}   # r, c, u, Q0.15
+
+# Folded into the update-gate bias (float) before quantizing: u = sigmoid(g_u - 1).
+update_bias_offset: -1.0
+
+# Piecewise-linear tanh over [0, 8): `segments` segments of width 2^-seg_log2_inv.
+tanh:
+  segments: 128
+  seg_log2_inv: 4     # width 1/16
+
+# Host-visible word address map (16-bit words). Sizes are expressions in B; regions are
+# laid out contiguously in this order starting at address 0.
+address_map:
+  - {name: W,    words: "3*B*B"}   # row-major: address = i*3B + j
+  - {name: b,    words: "3*B"}     # update bias already includes the -1
+  - {name: x,    words: "B"}
+  - {name: h,    words: "B"}
+  - {name: tanh, words: "256"}     # 128 bases, then 128 slopes

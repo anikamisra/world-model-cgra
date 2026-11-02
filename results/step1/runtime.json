@@ -1,0 +1,7 @@
+{
+  "verify-step1": {
+    "exit_code": 0,
+    "platform": "Darwin arm64",
+    "wall_s": 6.8
+  }
+}

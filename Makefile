@@ -7,7 +7,7 @@ SHELL := bash
 PY := .venv/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 submodules setup-python setup-docker setup-cgrame check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 submodules setup-python setup-docker setup-cgrame check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -37,7 +37,7 @@ check-env:
 	scripts/check_env.sh | sed "s#$$HOME#~#g" | tee results/step0/env.txt
 
 test:
-	@echo "no unit tests yet (Step 1 adds golden/tests)"
+	$(PY) -m pytest -q golden/tests
 
 # ---- Step 0: environment, scaffolding, toolchain proof ----
 verify-step0:
@@ -50,8 +50,19 @@ _verify-step0: check-env
 	$(HW) python3 tb/cgrame_smoke/run_smoke.py
 	@echo "verify-step0: PASS"
 
+# ---- Step 1: golden model and numerics ----
+verify-step1:
+	$(TIMEIT) results/step1/runtime.json verify-step1 -- $(MAKE) --no-print-directory _verify-step1
+
+_verify-step1:
+	@mkdir -p results/step1
+	$(PY) params/gen_params.py --check
+	$(PY) -m pytest -q -p no:cacheprovider golden/tests | sed -E 's/ in [0-9.]+s//' | tee results/step1/tests.txt
+	$(PY) -m golden.numerics
+	@echo "verify-step1: PASS"
+
 # ---- later steps: implemented by their own PRs ----
-verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6:
+verify-step2 verify-step3 verify-step4 verify-step5 verify-step6:
 	@echo "$@: not implemented yet"; exit 1
 
 reproduce-fast:

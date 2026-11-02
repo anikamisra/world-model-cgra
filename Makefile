@@ -1,13 +1,14 @@
 # world-model-cgra: DreamerV3 RSSM GRU step on a CGRA.
 # Run from the repo root. See docs/WRITEUP.md for what each step does.
 #   make setup          host venv + hardware container + CGRA-ME build (needs network once)
+#   On Lighthouse (no Docker): source scripts/lighthouse_env.sh first (venv/artifacts on scratch).
 #   make verify-stepN   checks for step N (no network, no training)
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
-PY := .venv/bin/python
+PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 submodules setup-python setup-docker setup-cgrame check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 submodules setup-python setup-hw setup-cgrame check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -17,7 +18,7 @@ TIMEIT = python3 scripts/timeit.py
 setup:
 	$(TIMEIT) results/step0/runtime.json setup -- $(MAKE) --no-print-directory _setup
 
-_setup: submodules setup-python setup-docker setup-cgrame
+_setup: submodules setup-python setup-hw setup-cgrame
 
 submodules:
 	git submodule update --init --recursive
@@ -25,10 +26,11 @@ submodules:
 setup-python:
 	scripts/setup_python.sh
 
-setup-docker:
-	scripts/setup_docker.sh
+# Hardware-toolchain image: Docker image or Singularity OCI-SIF (WMCGRA_HW_RUNNER).
+setup-hw:
+	scripts/setup_hw.sh
 
-setup-cgrame: setup-docker
+setup-cgrame: setup-hw
 	$(HW) scripts/setup_cgrame.sh
 
 # Tool inventory (host and container). Home directory is abbreviated to ~ in the saved copy.

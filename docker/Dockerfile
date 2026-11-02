@@ -8,7 +8,12 @@
 FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
 
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# apt drops privileges to the _apt user by default. Rootless builders with a single UID mapping
+# (podman on clusters without /etc/subuid, see scripts/setup_hw.sh) can't switch users and pass
+# APT_SANDBOX_USER=root; Docker builds keep the default.
+ARG APT_SANDBOX_USER=_apt
+RUN apt-get -o APT::Sandbox::User=${APT_SANDBOX_USER} update \
+    && apt-get -o APT::Sandbox::User=${APT_SANDBOX_USER} install -y --no-install-recommends \
       build-essential g++-12 gcc-12 cmake ninja-build make pkg-config \
       git rsync patch file curl ca-certificates time bc \
       bison flex \
@@ -29,7 +34,7 @@ RUN set -eu; \
     GRB_SHORT=$(echo "${GUROBI_VERSION}" | tr -d .); \
     GRB_MM=$(echo "${GUROBI_VERSION}" | cut -d. -f1,2); \
     curl -fsSL "https://packages.gurobi.com/${GRB_MM}/gurobi${GUROBI_VERSION}_${GRB_PLAT}.tar.gz" \
-      | tar -xz -C /opt; \
+      | tar --no-same-owner -xz -C /opt; \
     ln -s "/opt/gurobi${GRB_SHORT}" /opt/gurobi-home; \
     ln -s "/opt/gurobi${GRB_SHORT}/${GRB_PLAT}" /opt/gurobi-platform; \
     rm -rf /opt/gurobi-platform/docs /opt/gurobi-platform/examples /opt/gurobi-platform/matlab \

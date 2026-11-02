@@ -2,12 +2,12 @@
 
 Machine-written by `workload/trial_summary.py`.
 
-Machine: Darwin arm64 Apple M5. Config: dmc_proprio (size1m, walker-walk, train_ratio 1024), JAX on CPU.
-Median over steady-state log lines (first line excluded).
+Machine: Linux x86_64, Intel(R) Xeon(R) Platinum 8468, 16 CPUs available, GPU NVIDIA H100 80GB HBM3. Config: dmc_proprio (size1m, walker-walk, train_ratio 1024).
+Median over the steady-state log lines with throughput (the first one, before training starts, is excluded).
 
-| compute dtype | env steps/s | replayed steps/s | steady log lines |
-| --- | --- | --- | --- |
-| bfloat16 | 2.94 | 3009.6 | 4 |
-| float32 | 5.0 | 5121.2 | 4 |
+| trial | JAX platform | compute dtype | env steps/s | replayed steps/s | log lines used |
+| --- | --- | --- | --- | --- | --- |
+| gpu_float32 | cuda | float32 | 50.0 | 51202.5 | 11 |
+| gpu_bfloat16 | cuda | bfloat16 | 52.26 | 53513.1 | 10 |
 
-Faster: **float32**.
+Faster: **gpu_bfloat16**.

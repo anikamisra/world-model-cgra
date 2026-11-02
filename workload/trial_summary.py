@@ -26,7 +26,7 @@ def summarize(logdir):
   cfg = (pathlib.Path(logdir).expanduser() / 'config.yaml').read_text()
   platform_ = re.search(r'^  platform: (\w+)', cfg, re.M).group(1)
   dtype = re.search(r'^  compute_dtype: (\w+)', cfg, re.M).group(1)
-  return dict(platform=platform_, compute_dtype=dtype, log_lines=len(rows), steady_lines=len(steady),
+  return dict(platform=platform_, compute_dtype=dtype, log_lines=len(rows), steady_lines=len(pol),
               last_step=rows[-1]['step'], env_steps_per_s=round(statistics.median(pol), 2),
               replayed_steps_per_s=round(statistics.median(trn), 1))
 
@@ -62,8 +62,8 @@ def main():
   (d / 'train_trial.json').write_text(json.dumps(result, indent=2) + '\n')
   md = ['# Training trial (Step 2)', '', 'Machine-written by `workload/trial_summary.py`.', '',
         f"Machine: {result['machine']}. Config: {result['config']}.",
-        'Median over steady-state log lines (first line excluded).', '',
-        '| trial | JAX platform | compute dtype | env steps/s | replayed steps/s | steady log lines |',
+        'Median over the steady-state log lines with throughput (the first one, before training starts, is excluded).', '',
+        '| trial | JAX platform | compute dtype | env steps/s | replayed steps/s | log lines used |',
         '| --- | --- | --- | --- | --- | --- |']
   md += [f"| {k} | {v['platform']} | {v['compute_dtype']} | {v['env_steps_per_s']} | {v['replayed_steps_per_s']} "
          f"| {v['steady_lines']} |" for k, v in out.items()]

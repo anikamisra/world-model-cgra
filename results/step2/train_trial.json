@@ -1,21 +1,25 @@
 {
   "trials": {
-    "bfloat16": {
-      "log_lines": 5,
-      "steady_lines": 4,
-      "last_step": 2512,
-      "env_steps_per_s": 2.94,
-      "replayed_steps_per_s": 3009.6
+    "gpu_float32": {
+      "platform": "cuda",
+      "compute_dtype": "float32",
+      "log_lines": 28,
+      "steady_lines": 11,
+      "last_step": 19888,
+      "env_steps_per_s": 50.0,
+      "replayed_steps_per_s": 51202.5
     },
-    "float32": {
-      "log_lines": 5,
-      "steady_lines": 4,
-      "last_step": 2832,
-      "env_steps_per_s": 5.0,
-      "replayed_steps_per_s": 5121.2
+    "gpu_bfloat16": {
+      "platform": "cuda",
+      "compute_dtype": "bfloat16",
+      "log_lines": 27,
+      "steady_lines": 10,
+      "last_step": 19136,
+      "env_steps_per_s": 52.26,
+      "replayed_steps_per_s": 53513.1
     }
   },
-  "faster": "float32",
-  "machine": "Darwin arm64 Apple M5",
-  "config": "dmc_proprio (size1m, walker-walk, train_ratio 1024), JAX on CPU"
+  "faster": "gpu_bfloat16",
+  "machine": "Linux x86_64, Intel(R) Xeon(R) Platinum 8468, 16 CPUs available, GPU NVIDIA H100 80GB HBM3",
+  "config": "dmc_proprio (size1m, walker-walk, train_ratio 1024)"
 }

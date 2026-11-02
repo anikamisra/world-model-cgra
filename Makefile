@@ -8,7 +8,7 @@ SHELL := bash
 PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 submodules setup-python setup-hw setup-cgrame check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 submodules setup-python setup-hw setup-cgrame check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -63,8 +63,20 @@ _verify-step1:
 	$(PY) -m golden.numerics
 	@echo "verify-step1: PASS"
 
+# ---- Step 2: workload, vectors, accuracy report, baselines (committed data only) ----
+verify-step2:
+	$(TIMEIT) results/step2/runtime.json verify-step2 -- $(MAKE) --no-print-directory _verify-step2
+
+_verify-step2:
+	$(PY) workload/manifest.py check
+	$(PY) workload/range_summary.py
+	$(PY) workload/accuracy_report.py
+	@# The baseline must run; its numbers are reported, not asserted, so it writes to a temp dir.
+	tmp=$$(mktemp -d) && $(PY) workload/baseline_timing.py --runs 100 --out-dir "$$tmp" && rm -rf "$$tmp"
+	@echo "verify-step2: PASS"
+
 # ---- later steps: implemented by their own PRs ----
-verify-step2 verify-step3 verify-step4 verify-step5 verify-step6:
+verify-step3 verify-step4 verify-step5 verify-step6:
 	@echo "$@: not implemented yet"; exit 1
 
 reproduce-fast:

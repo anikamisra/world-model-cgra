@@ -1,12 +1,12 @@
 {
   "setup": {
     "exit_code": 0,
-    "platform": "Darwin arm64",
-    "wall_s": 49.4
+    "platform": "Linux x86_64",
+    "wall_s": 10.6
   },
   "verify-step0": {
     "exit_code": 0,
-    "platform": "Darwin arm64",
-    "wall_s": 111.6
+    "platform": "Linux x86_64",
+    "wall_s": 205.3
   }
 }

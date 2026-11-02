@@ -19,12 +19,12 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 Before writing project code, Step 0 proves that every tool the project needs runs on this machine. It covers DreamerV3 training on CPU, CGRA-ME turning a C loop into a mapped CGRA configuration, and the CGRA-ME-generated Verilog simulating correctly. It also records what CGRA-ME can and cannot do for our kernel (`results/step0/cgrame_capabilities.md`), which shapes Steps 3–4.
 
 ### Environment design
-The project runs on macOS (Apple Silicon) and Linux, in two layers:
+The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2 it runs on the UMich ARC Lighthouse server (Linux x86_64, H100 GPUs, no Docker; spec §10 change 7), where Steps 0–1 were re-verified:
 
 | Layer | Contents | Set up by |
 | --- | --- | --- |
-| Host, native | Python 3.11 `.venv`: DreamerV3 @ e01491f with CPU JAX 0.4.33, dm_control/mujoco, torch (MPS on a Mac), golden model, workload scripts | `scripts/setup_python.sh` from `requirements.lock` |
-| `wmcgra-hw` Docker image (linux/arm64 on the Mac) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_docker.sh`, `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
+| Host, native | Python 3.11 venv (`$WMCGRA_VENV`, default `.venv`): DreamerV3 @ e01491f with JAX 0.4.33 (plus its CUDA 12 plugin on GPU servers, `requirements-cuda.lock`), dm_control/mujoco, torch, golden model, workload scripts | `scripts/setup_python.sh` from `requirements.lock` |
+| `wmcgra-hw` image (host-native architecture) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_hw.sh` (a Docker image, or on Lighthouse a Singularity SIF built by rootless podman from the same `docker/Dockerfile`), `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
 
 - **CGRA-ME source:** read-only at `$CGRA_ME_ROOT`, which defaults to `../cgra-me-release-v2.0.1`. It is copied into `$WMCGRA_ARTIFACTS/cgra-me-<arch>` (default `~/world-model-cgra-artifacts`), patched there with `cgra/cgra-me.patch`, and built there.
 - **What the patch does:**
@@ -39,7 +39,7 @@ The project runs on macOS (Apple Silicon) and Linux, in two layers:
 | `requirements.in`, `requirements.lock` | Host Python pins (universal lock for macOS and Linux) |
 | `third_party/dreamerv3` | DreamerV3 submodule pinned to e01491f (never edited) |
 | `docker/Dockerfile`, `docker/requirements-hw.txt`, `docker/entrypoint.sh` | Hardware-toolchain image |
-| `scripts/env.sh`, `hw.sh`, `setup_python.sh`, `setup_docker.sh`, `setup_cgrame.sh`, `check_env.sh` | Setup and environment checks |
+| `scripts/env.sh`, `hw.sh`, `setup_python.sh`, `setup_hw.sh` (was `setup_docker.sh`), `setup_cgrame.sh`, `check_env.sh` | Setup and environment checks |
 | `scripts/dreamer_smoke.py`, `scripts/timeit.py` | DreamerV3 smoke run; wall-time recorder for `make` targets |
 | `workload/run_dreamer.py` | DreamerV3 launcher with two portability shims (below) |
 | `cgra/cgra-me.patch` | Changes applied to the CGRA-ME copy |
@@ -55,7 +55,7 @@ The project runs on macOS (Apple Silicon) and Linux, in two layers:
   2. a checkpoint is written;
   3. `metrics.jsonl` contains training losses and episode scores.
 - `workload/run_dreamer.py` applies two shims by monkeypatching, without editing `third_party/`:
-  - It sets `MUJOCO_GL=disable`. Otherwise DreamerV3 picks EGL, which macOS doesn't have.
+  - It sets `MUJOCO_GL=disable`. Otherwise DreamerV3 picks EGL, which macOS doesn't have (and Linux would need a GPU/EGL stack for).
   - For proprioceptive-only configs, it returns a blank frame for the logging-only `log/image` key instead of rendering. Agents drop `log/*` keys, so the model never sees it.
 
 **CGRA-ME smoke run** (`tb/cgrame_smoke/run_smoke.py`, inside the container):
@@ -100,10 +100,13 @@ Bitstream lengths, latencies and mapping times are in `results/step0/cgrame_smok
 git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
 # macOS: brew install uv colima docker docker-buildx
 #        colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w
+# Lighthouse (no Docker): uv in ~/.local/bin; then, on a compute node
+#   (salloc --account=ramanvr --partition=ramanvr --gpus=1 --cpus-per-task=16 --mem=64G ...):
+#        source scripts/lighthouse_env.sh     # venv, artifacts and caches on scratch
 make setup          # venv, wmcgra-hw image, CGRA-ME build
 make verify-step0
 ```
-Expected output ends with `verify-step0: PASS`. Wall times of both targets, measured in a fresh clone on the M5, are in `results/step0/runtime.json`. In that run the `wmcgra-hw` image already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`.
+Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a Lighthouse compute node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
 
 ### Pass criteria
 - `check_env.sh` passes, on the host and in the container.

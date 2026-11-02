@@ -18,6 +18,7 @@ This note is for a new Claude Code session on the Linux server. It picks up wher
   - changing a frozen spec decision (§3), and only after a trigger fires, with data.
 
   Approved spec changes go in `docs/RSSM_team_plan.md` §10 in the same PR.
+- **Cluster:** use one compute node at a time. The SLURM commands are in `~/Documents/lighthouse_cmds.md` on the server; see "Server setup", item 1.
 - **Results:**
   - Every number in a PR or the write-up comes from a file under `results/` written by a committed script.
   - `make verify-stepN` must pass from a fresh clone of `Chris` after `make setup`, using only committed inputs and CGRA-ME at `$CGRA_ME_ROOT`, with no training and no network.
@@ -35,7 +36,10 @@ This note is for a new Claude Code session on the Linux server. It picks up wher
   - Steps 0–1 must be re-verified on the server.
 
 ## Server setup: things to check first (read-only)
-1. **Scheduler:** is there SLURM (`sbatch`/`srun`)? Long or heavy jobs (training, the CGRA-ME build, mapping, simulation) must run on compute nodes, not the login node.
+1. **Scheduler (Lighthouse, SLURM):**
+   - The user's SLURM commands for getting onto the compute nodes are in `~/Documents/lighthouse_cmds.md` on the server. That file is outside the repo. Read it before submitting anything, and use those commands, account and partition rather than guessing. If the file isn't there, ask the user.
+   - **Use only one node at a time.** Never hold or request more than one node at once: no multi-node jobs, no job arrays or parallel `sbatch` submissions that spread across nodes, and no second allocation while one is running. To parallelize, use the cores and GPUs inside that one node.
+   - Long or heavy jobs (training, the CGRA-ME build, mapping, simulation) must run on the compute node, not the login node.
 2. **Containers:** check Docker, Apptainer/Singularity, and fakeroot.
    - HPC clusters usually lack Docker.
    - Options: an Apptainer image built from `docker/Dockerfile`'s recipe (`.def` file, `--fakeroot`); or a micromamba environment on scratch with LLVM 14, Verilator 5.x, Icarus, Yosys, cmake and g++. CGRA-ME builds natively on Linux.

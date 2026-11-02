@@ -1,0 +1,21 @@
+{
+  "trials": {
+    "bfloat16": {
+      "log_lines": 5,
+      "steady_lines": 4,
+      "last_step": 2512,
+      "env_steps_per_s": 2.94,
+      "replayed_steps_per_s": 3009.6
+    },
+    "float32": {
+      "log_lines": 5,
+      "steady_lines": 4,
+      "last_step": 2832,
+      "env_steps_per_s": 5.0,
+      "replayed_steps_per_s": 5121.2
+    }
+  },
+  "faster": "float32",
+  "machine": "Darwin arm64 Apple M5",
+  "config": "dmc_proprio (size1m, walker-walk, train_ratio 1024), JAX on CPU"
+}

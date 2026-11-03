@@ -7,7 +7,7 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 - Step 1: Golden model and numerics
 - Step 2: Workload, vectors, accuracy report, baselines
 - Step 3: CGRA kernels and mapping
-- Step 4: RTL integration (pending)
+- Step 4: RTL integration
 - Step 5: Verification and evaluation (pending)
 - Step 6: Write-up and one-command reproduction (pending)
 
@@ -526,3 +526,94 @@ Recorded in `docs/RSSM_team_plan.md` §10 where approved (changes 9 and 10); the
   - a fix for a use-after-free in `distributeConstants` (it crashed on the larger DFGs). It is a tool bug fix and applies to both arrays, like change 6;
   - the `act16` and `rsat16` opcodes (used only by `gru`);
   - the `gru` generator's registration.
+
+---
+
+## Step 4: RTL integration
+
+### What and why
+Step 4 wraps CGRA-ME's own generated array of each architecture in `gru_block`, the hardware interface of spec §3.4:
+- a host port onto a scratchpad;
+- `start`/`busy`/`done`;
+- h updated in place.
+
+A controller loads each kernel's configuration through CGRA-ME's scan chain and runs the array's kernel schedule from Step 3. The datapath is entirely CGRA-ME's array; the wrapper only adds memory and sequencing. Step 5 runs the full regression and measures cycles and area on this RTL.
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `rtl/gru_block.sv` | Top module (§3.4): host port, scratchpad, configuration loader and run controller |
+| `rtl/gru_scratchpad.sv` | The kernels' memory map behind every array memory port, plus the host port with the §3.4 word map |
+| `rtl/gen_rtl.py` | Writes `rtl/generated/<arch>/` from the listed mappings; `--check` regenerates and compares |
+| `rtl/generated/<arch>/` | Per array: `cgrame.v` (CGRA-ME's array, unmodified), `gru_array.sv` (port wrapper), `gru_cgra_cfg_pkg.sv` (bitstreams, run table), `manifest.json` |
+| `cgra/schedule.py` | Expands a schedule into runs: kernel, IO-pin inputs, drain-marker address |
+| `rtl/check_shared_array.py` | Every scheduled kernel's Step 3 testbench on the shared array → `results/step4/shared_array.{json,md}` |
+| `rtl/lint.py`, `rtl/lint.vlt` | `verilator --lint-only -Wall` per array, with the waivers for CGRA-ME's generated code → `results/step4/lint.{json,md}` |
+| `tb/gru_block/` | cocotb smoke test of `gru_block` → `results/step4/smoke.{json,md}` |
+
+### How it works
+**One array per architecture.** CGRA-ME generates an array for a number of contexts (the II), and its bitstream holds II contexts per configuration cell. An array's kernels have different IIs (HyCUBE 4×4: 1 to 5). But CGRA-ME's context counters wrap at a `ContextsUsed` configuration cell, so an array generated with more contexts runs a smaller-II mapping unchanged. `rtl/gen_rtl.py` therefore does the following per array:
+- **Contexts:** takes CGRA-ME's Verilog at CONTEXTS = the schedule's largest II (HyCUBE 4×4: 5, HyCUBE 8×8: 2, gru 4×4: 3).
+- **Bitstreams:** maps every scheduled kernel with its listed Step 3 job and re-packs its bitstream to that array's scan chain, cell by cell. The mapping's II contexts are kept, the unused contexts are zero, and `ContextsUsed` = II − 1 is added (II 1 bitstreams have no such cell).
+- **Run table:** writes, per run, the kernel, its IO-pin input values (the micro-kernels' base addresses, from `cgra/schedule.py` and the mapping's pin assignment), its drain-marker address and its tail.
+
+`rtl/check_shared_array.py` runs every kernel's Step 3 testbench on the shared array with its re-packed bitstream. Each still passes, with the same cycle count.
+
+**Scratchpad** (`rtl/gru_scratchpad.sv`): the byte-addressed memory map of the Step 3 kernels.
+- **Access widths:** CGRA-ME's memory ports carry no access width, so the running-sum region holds 32-bit words and every other region sign-extended 16-bit values, as in the Step 3 testbench RAM. The storage is 16-bit words over every region and its pads.
+- **Ports:** each array memory port reads every cycle (data the next cycle) and writes only while the array runs (change 14).
+- **Host port:** translates a §3.4 word address into the kernels' byte address of the same value. Host accesses are ignored while `busy` is high.
+
+**Controller** (`rtl/gru_block.sv`), for each run of the table:
+1. **Load:** unless the run's kernel is already the configuration in the array, its bitstream is shifted into CGRA-ME's scan chain, one bit per cycle on a glitch-free gated `Config_Clock`, while the array is held in reset. CGRA-ME's configuration interface is used as generated (Step 3 review).
+2. **Run:** the run's IO-pin inputs are driven and the array is released. CGRA-ME has no trip count, so the kernel runs on into its padded iteration space. Its first store to the drain-marker address marks the first padded iteration.
+3. **Tail:** 8·II + 64 more cycles let the last real iteration's stores land, as validated in the Step 3 testbench.
+4. **Stop:** the array is held in reset for a cycle, which clears its registers and context counters but keeps the configuration. Then the next run starts, or `done` pulses.
+
+A configuration persists across steps, so a step whose first kernel is the one loaded last skips that load. In every schedule here the first and last kernels differ.
+
+**Simulation and lint:**
+- **Simulation:** the array is simulated from a copy of `cgrame.v` whose configuration cells output 0 during reset (change 14).
+- **Lint:** `rtl/lint.vlt` waives seven rules in CGRA-ME's generated `cgrame.v` only, each justified in the file (template ports and parameters, an unused register's initializer, multi-module files, unnamed generate blocks, the crossbars' structural loops). The hand-written and generated wrapper files are lint-clean.
+- **`act16` fix:** lint found an implicit 16→32-bit extension in the `act16` unit's Verilog (`cgra/ops/gen_ops.py`). It is now explicit; the result is unchanged (`results/step3/ops_check.md`).
+
+### Results
+**Shared array** (`results/step4/shared_array.md`): all 13 scheduled kernels pass their Step 3 testbench on the shared array, bit-exact, with the same kernel cycles as on their own-II arrays.
+
+| Array | Contexts | Scan-chain bits per load | Kernels (II) |
+| --- | --- | --- | --- |
+| HyCUBE 4×4 | 5 | 5483 | `gru_mac1` (1), `gru_pre` (2), `gru_act` (5), `gru_rc` (2), `gru_blend` (3) |
+| HyCUBE 8×8 | 2 | 8577 | `gru_mac1` (1), `gru_pre` (1), `gru_act` (2), `gru_rc` (1), `gru_blend` (2) |
+| gru 4×4 | 3 | 3494 | `gru_mac` (2), `gru_gate_r_x` (3), `gru_gate_h_x` (2) |
+
+**Lint** (`results/step4/lint.md`): 0 warnings on every array with the waivers of `rtl/lint.vlt`. All waived warnings are in CGRA-ME's generated `cgrame.v`.
+
+**Smoke test** (`results/step4/smoke.md`): `gru_block` is bit-exact on every array (`vectors/size1m/directed/0_random_walk.npz`, block 0, one step, 64 h words, 0 mismatches). Cycles from `start` to `done`, including the configuration loads (Step 5 measures and compares them with the analytical model):
+
+| Array | Cycles per block step |
+| --- | --- |
+| HyCUBE 4×4 | 48235 |
+| HyCUBE 8×8 | 65791 |
+| gru 4×4 | 19413 |
+
+### Rerun from a fresh clone
+```sh
+make setup             # once (see Step 0); after changing cgra/ops/ or the patch: make setup-cgrame
+make verify-step4      # wall time in results/step4/runtime.json
+```
+Expected output ends with `verify-step4: PASS`. `rtl/gen_rtl.py --check` re-maps every scheduled kernel; the slowest takes about 9 minutes. To regenerate `rtl/generated/` after changing a mapping: `scripts/hw.sh python3 rtl/gen_rtl.py`.
+
+### Pass criteria (spec §6 Step 4)
+`make verify-step4` passes when:
+- **Generated files:** the generated parameter files are up to date, and `rtl/generated/` is what `rtl/gen_rtl.py` writes from the listed mappings.
+- **Lint:** `verilator --lint-only -Wall` is clean for every array, with only the waivers listed and justified in `rtl/lint.vlt`.
+- **Shared array:** every scheduled kernel's Step 3 testbench passes on the shared array, with the same kernel cycles as in Step 3.
+- **Smoke test:** bit-exact on every array (one directed vector, one step, block 0).
+
+### Deviations from the spec
+The Step 3 review approvals are recorded in `docs/RSSM_team_plan.md` §10 (changes 11–14). Proposed in the Step 4 PR:
+- **Arrays:** `gru_block` is built for all three arrays: HyCUBE 4×4 and 8×8 (the generic baseline has two sizes) and gru 4×4. The spec says "both arrays".
+- **One array per architecture:** CGRA-ME's array is generated with CONTEXTS = the schedule's largest II, and smaller-II kernels run with `ContextsUsed` = II − 1. Every configuration load therefore shifts the whole chain: 5483 bits on HyCUBE 4×4, 8577 on HyCUBE 8×8 and 3494 on gru 4×4. Step 3's analytical model counted each kernel's own bitstream, for example 1097 bits for `gru_mac1` on HyCUBE 4×4.
+- **Sequencing:** the spec's controller "sequences the MAC and gating phases over j". With CGRA-ME a kernel loops over its whole iteration space by itself. So the controller sequences kernel runs, and detects each run's end by its drain-marker store plus a fixed tail.
+- **Scratchpad ports:** CGRA-ME's memory model lets every memory port reach the whole memory in every cycle. The scratchpad is therefore a behavioural multi-ported memory: 4 array ports plus the host on HyCUBE 4×4, and 8 plus the host on the other two.
+- **Parameter B:** fixed by the generated configurations; any other value is an elaboration error.

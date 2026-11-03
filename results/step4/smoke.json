@@ -1,0 +1,44 @@
+{
+ "pass": true,
+ "rows": [
+  {
+   "arch": "gru4",
+   "vector": "vectors/size1m/directed/0_random_walk.npz",
+   "steps": 1,
+   "block": 0,
+   "pass": true,
+   "checked": 64,
+   "mismatches": 0,
+   "cycles": [
+    19413
+   ],
+   "first_mismatches": []
+  },
+  {
+   "arch": "hycube4",
+   "vector": "vectors/size1m/directed/0_random_walk.npz",
+   "steps": 1,
+   "block": 0,
+   "pass": true,
+   "checked": 64,
+   "mismatches": 0,
+   "cycles": [
+    48235
+   ],
+   "first_mismatches": []
+  },
+  {
+   "arch": "hycube8",
+   "vector": "vectors/size1m/directed/0_random_walk.npz",
+   "steps": 1,
+   "block": 0,
+   "pass": true,
+   "checked": 64,
+   "mismatches": 0,
+   "cycles": [
+    65791
+   ],
+   "first_mismatches": []
+  }
+ ]
+}

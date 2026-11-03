@@ -1,0 +1,23 @@
+kernel,arch,arch_opts,mapper,ii,status,ops,consts,mem_ops,alu_util,mem_util,routing_util,bitstream_bits,map_time_s,testbench,kernel_cycles
+gru_mac1,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,1,mapped,16,8,3,0.8125,0.75,0.3271,1097,25.2,PASS,4172
+gru_pre,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,2,failed,26,14,4,,,,,571.6,-,
+gru_act,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,5,failed,38,20,4,,,,,679.8,-,
+gru_rc,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,2,failed,33,25,3,,,,,605.3,-,
+gru_blend,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,3,failed,36,25,4,,,,,613.0,-,
+gemv,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,1,mapped,13,7,2,0.6875,0.5,0.2748,1097,6.2,-,
+fir,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,2,mapped,19,13,4,0.4688,0.5,0.1877,2194,35.0,-,
+atax,hycube4,hycube rows=4 cols=4,ILPHeuristicMapper,1,mapped,9,3,3,0.375,0.75,0.1757,1097,22.0,-,
+gru_mac1,hycube8,hycube rows=8 cols=8,ILPHeuristicMapper,1,mapped,16,8,3,0.2031,0.375,0.1076,4289,47.5,PASS,4171
+gemv,hycube8,hycube rows=8 cols=8,ILPHeuristicMapper,1,mapped,13,7,2,0.1719,0.25,0.0846,4289,36.2,-,
+fir,hycube8,hycube rows=8 cols=8,ILPHeuristicMapper,1,mapped,19,13,4,0.2344,0.5,0.1077,4289,138.1,-,
+atax,hycube8,hycube rows=8 cols=8,ILPHeuristicMapper,1,mapped,9,3,3,0.0938,0.375,0.0482,4289,23.9,-,
+gru_mac,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ILPHeuristicMapper,2,failed,29,15,7,,,,,609.6,-,
+gru_gate_r_x,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ILPHeuristicMapper,3,failed,30,18,7,,,,,604.5,-,
+gru_gate_h_x,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ILPHeuristicMapper,2,failed,28,17,6,,,,,601.5,-,
+gemv,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ILPHeuristicMapper,1,mapped,13,7,2,0.4583,0.25,0.2412,1165,1.3,-,
+fir,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ILPHeuristicMapper,1,failed,19,13,4,,,,,600.7,-,
+atax,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ILPHeuristicMapper,1,mapped,9,3,3,0.25,0.375,0.1578,1165,16.4,-,
+gru_mac1,hycube4,hycube rows=4 cols=4,ILPMapper,1,failed (timeout),16,8,3,,,,,600.0,-,
+gemv,hycube4,hycube rows=4 cols=4,ILPMapper,1,mapped,13,7,2,0.6875,0.5,0.3052,1097,36.2,-,
+fir,hycube4,hycube rows=4 cols=4,ILPMapper,2,failed (timeout),19,13,4,,,,,600.0,-,
+atax,hycube4,hycube rows=4 cols=4,ILPMapper,1,mapped,9,3,3,0.375,0.75,0.1465,1097,39.9,-,

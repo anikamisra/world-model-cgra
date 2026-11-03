@@ -25,7 +25,8 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 
 ## Status
 - Steps 0 and 1: merged into `Chris` (PRs #1, #2), re-verified on Lighthouse in the Step 2 PR.
-- Step 2: done on branch `step-2-workload`, PR into `Chris` (see the PR for review state). The next step is Step 3 (CGRA kernels and mapping), once that PR is merged.
+- Step 2: merged into `Chris` (PR #3).
+- Step 3: done on branch `step-3-mapping`, PR into `Chris` (see the PR for review state and its open questions). The next step is Step 4 (RTL integration), once that PR is merged.
 
 ## Working on Lighthouse
 - **SLURM:** the user's commands are in `~/Documents/lighthouse_cmds.md` (account and partition `ramanvr`).
@@ -37,7 +38,7 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - **Environment:** before any make target, `export WMCGRA_SCRATCH=/scratch/ramanvr_root/ramanvr/$USER/wmcgra WMCGRA_CONTAINER_MODULE=singularity/4.4.1` and `source scripts/cluster_env.sh`. It puts the venv, `$WMCGRA_ARTIFACTS`, the caches and TMPDIR on scratch, selects `WMCGRA_HW_RUNNER=singularity` and `WMCGRA_CUDA=1`, and loads the Singularity module. These Lighthouse values stay out of the committed scripts and the reproduction docs: only the user has access to Lighthouse, so README/WRITEUP describe generic machines (Docker, or Singularity/Apptainer with the reader's own SLURM account). `uv` is in `~/.local/bin`.
 - **Hardware image:** there's no Docker and no `/etc/subuid`, so Singularity `--fakeroot` builds fail. `scripts/setup_hw.sh` builds `docker/Dockerfile` with rootless podman (single UID mapping) and converts it into a SIF; `scripts/hw.sh` runs it.
 - **Home quota** is 80 GiB. The final DreamerV3 run (checkpoint and replay) is backed up in `~/world-model-cgra-backup/dmc_proprio_seed0/`, because scratch is purged when files go unused.
-- **Gurobi:** there is no `~/gurobi.lic`. ARC's `gurobi/12.0.1` module points at a token-server license, but our image ships Gurobi 13.0.3, and token servers usually don't serve newer clients. This is open for Step 3's ILPMapper rows.
+- **Gurobi:** the user's Academic WLS license is `~/gurobi.lic` (never print it); `scripts/hw.sh` mounts it at `/opt/gurobi/gurobi.lic`. The ILP mappers work but time out on the GRU kernels (`results/step3/attempts.md`).
 
 ## Facts learned (still valid)
 - **DreamerV3 shims** (`workload/run_dreamer.py`): `MUJOCO_GL=disable`; for proprio configs, the `log/image` render returns a blank frame.
@@ -47,9 +48,11 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - **Golden model:** `golden/` matches `RSSM._core` within 1e-5. `golden/host.py` and `golden/float_ref.py` accumulate matrix products in a fixed order. BLAS made the closed-loop numbers depend on the thread count and CPU (spec §10 change 8). Since the fix, the accuracy report is identical on the login node and the compute nodes.
 - **Closed-loop accuracy is dominated by a few chaotic rollouts** (`results/step2/accuracy_ablation.md`), hence the median + 2⁻⁵ target of change 8.
 - **CGRA-ME on x86 vs arm64:** ClusteredMapper's II=2 smoke mapping chose a different output pin. Regenerate and compare `mapping.csv` on one machine.
-- **Step 3 findings** (`results/step0/cgrame_capabilities.md`):
-  - compile kernels with the InstCombine-free pipeline;
-  - use branch-free saturation;
-  - zero-pad iteration spaces to absorb the pipeline-fill transient;
-  - Verilator is the simulator of record, with don't-care bits pinned to 0 (or 1).
+- **CGRA-ME kernel rules** (Step 0 `results/step0/cgrame_capabilities.md`, Step 3 WRITEUP "How it works"):
+  - InstCombine-free pipeline; integer byte addresses; branch-free saturation; `v + (-c)`, never `v - c`;
+  - only single-op loop-carried recurrences schedule (hence the running sums);
+  - dummy first iteration and padded regions (no trip count, pipeline fill);
+  - ClusteredMapper is not resource-aware: keep a kernel's simultaneous loads within the memory ports;
+  - `gru` needs `cluster=false`; mapper options must be prefixed `<Mapper>.` or CGRA-ME ignores them.
+- **Kernel testbench** (`tb/cgra_kernel/`): Verilator; don't-care bits must be 0 (1 breaks mappings); RAM writes gated on enable; configuration cells held at 0 during reset (`hold_config_in_reset`), else intermediate scan-chain states make Verilator abort with "Active region did not converge".
 - **Hex files** for the RTL are deferred to Steps 4–5: block 0 only, written with `golden/npz2hex.py` from the committed vectors.

@@ -1,7 +1,7 @@
 # Step 3 mapping attempts for cgra/map.py --jobs-file cgra/attempts.yaml -> results/step3/attempts.{csv,md}.
 # Configurations that were tried and are reported, but are not required to map: the next-lower II
-# of every listed mapping, the kernels that do not map unsplit, ADRES, the homogeneous specialized
-# array and the ILP mappers. Kernels, architectures and mapper options come from mappings.yaml.
+# of every listed ClusteredMapper mapping, the kernels that do not map unsplit, ADRES and the
+# homogeneous specialized array (the ILP mappers: cgra/attempts_ilp.yaml). Kernels, architectures and mapper options come from mappings.yaml.
 # Not part of make verify-step3 (failures run to their timeout); regenerate with
 #   scripts/hw.sh python3 cgra/map.py --jobs-file cgra/attempts.yaml
 base: cgra/mappings.yaml
@@ -23,7 +23,6 @@ jobs:
   - {kernel: gru_gate_r_x, arch: gru4, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
   - {kernel: gru_gate_h_x, arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
   - {kernel: fir,  arch: hycube4, mapper: ClusteredMapper, ii: 1}
-  - {kernel: fir,  arch: gru4,    mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
   - {kernel: gemv, arch: adres4,  mapper: ClusteredMapper, ii: 1}
   # Unsplit kernels: the 3-accumulator MAC on the generic 4x4, the whole gate (generic and custom ops)
   - {kernel: gru_mac,    arch: hycube4, mapper: ClusteredMapper, ii: 2}
@@ -36,6 +35,3 @@ jobs:
   - {kernel: atax,     arch: adres4, mapper: ClusteredMapper, ii: 3}
   # Homogeneous specialized array (every PE has the MAC and activation units)
   - {kernel: gru_mac, arch: gru4h, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
-  # ILP mappers (Gurobi WLS license)
-  - {kernel: gru_mac1, arch: hycube4, mapper: ILPMapper, ii: 1}
-  - {kernel: gemv,     arch: hycube4, mapper: ILPHeuristicMapper, ii: 1}

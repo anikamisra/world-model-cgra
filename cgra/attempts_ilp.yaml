@@ -1,0 +1,38 @@
+# Step 3 ILP-mapper attempts for cgra/map.py --jobs-file cgra/attempts_ilp.yaml
+#   -> results/step3/attempts_ilp.{csv,md}
+# CGRA-ME's ILP mappers (Gurobi, Academic WLS license mounted by scripts/hw.sh; spec §10 change 5) at
+# the II of each listed ClusteredMapper mapping: ILPHeuristicMapper on every listed kernel and
+# array (HyCUBE 8x8: the smaller kernels), ILPMapper (exact) on the HyCUBE 4x4 ones that are small.
+# Not part of make verify-step3; rows are skipped without a license. ILPHeuristicMapper's outcome is
+# not reproducible run to run with the same options (it is time-limited internally: an exploratory
+# rerun of gru_mac1 on hycube4 at II 1 failed), so its mappings are reported here, not listed in
+# cgra/mappings.yaml, whose regeneration make verify-step3 checks.
+base: cgra/mappings.yaml
+out: attempts_ilp
+title: CGRA-ME ILP-mapper attempts (Step 3)
+require_success: false
+timeout_s: 600
+
+jobs:
+  - {kernel: gru_mac1, arch: hycube4, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: gru_pre, arch: hycube4, mapper: ILPHeuristicMapper, ii: 2}
+  - {kernel: gru_act, arch: hycube4, mapper: ILPHeuristicMapper, ii: 5}
+  - {kernel: gru_rc, arch: hycube4, mapper: ILPHeuristicMapper, ii: 2}
+  - {kernel: gru_blend, arch: hycube4, mapper: ILPHeuristicMapper, ii: 3}
+  - {kernel: gemv, arch: hycube4, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: fir, arch: hycube4, mapper: ILPHeuristicMapper, ii: 2}
+  - {kernel: atax, arch: hycube4, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: gru_mac1, arch: hycube8, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: gemv, arch: hycube8, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: fir, arch: hycube8, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: atax, arch: hycube8, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: gru_mac, arch: gru4, mapper: ILPHeuristicMapper, ii: 2}
+  - {kernel: gru_gate_r_x, arch: gru4, mapper: ILPHeuristicMapper, ii: 3}
+  - {kernel: gru_gate_h_x, arch: gru4, mapper: ILPHeuristicMapper, ii: 2}
+  - {kernel: gemv, arch: gru4, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: fir, arch: gru4, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: atax, arch: gru4, mapper: ILPHeuristicMapper, ii: 1}
+  - {kernel: gru_mac1, arch: hycube4, mapper: ILPMapper, ii: 1}
+  - {kernel: gemv, arch: hycube4, mapper: ILPMapper, ii: 1}
+  - {kernel: fir, arch: hycube4, mapper: ILPMapper, ii: 2}
+  - {kernel: atax, arch: hycube4, mapper: ILPMapper, ii: 1}

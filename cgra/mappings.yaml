@@ -69,5 +69,5 @@ jobs:
   - {kernel: atax, arch: hycube8, mapper: ClusteredMapper, ii: 1}
   - {kernel: gemv, arch: adres4,  mapper: ClusteredMapper, ii: 2}
   - {kernel: gemv, arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
-  - {kernel: fir,  arch: gru4, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
+  - {kernel: fir,  arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
   - {kernel: atax, arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}

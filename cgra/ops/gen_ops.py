@@ -46,7 +46,7 @@ def act16_body():
       f"wire [{seg_shift - 1}:0] off = mag_in[{seg_shift - 1}:0];",
       f"wire [{(n - 1).bit_length() - 1}:0] idx = seg[{(n - 1).bit_length() - 1}:0];",
       "wire [31:0] prod = ts[idx] * off;",
-      f"wire [31:0] interp = tb[idx] + ((prod + 32'd{1 << (P.TANH_SLOPE_SHIFT - 1)}) >> {P.TANH_SLOPE_SHIFT});",
+      f"wire [31:0] interp = {{16'd0, tb[idx]}} + ((prod + 32'd{1 << (P.TANH_SLOPE_SHIFT - 1)}) >> {P.TANH_SLOPE_SHIFT});",
       f"wire [31:0] mag = (seg >= 17'd{n}) ? 32'd{P.TANH_MAX} : ((interp > 32'd{P.TANH_MAX}) ? 32'd{P.TANH_MAX} : interp);",
       "wire signed [31:0] y = t[16] ? -$signed(mag) : $signed(mag);        // tanh(t), Q0.15",
       f"wire signed [31:0] s = ((y + 32'sd1) >>> 1) + 32'sd{P.SIGMOID_HALF};",

@@ -49,5 +49,9 @@ cgra_memory:
   - {name: SUM,   base: 0x19000, bytes: "3*0x200"}   # running sums S_g[j], 32-bit, gate g at +0x200*g
   - {name: RC,    base: 0x19800, bytes: "2*B"}       # gate split: sat16(r * c_pre), Q4.11
   - {name: U,     base: 0x19A00, bytes: "2*B"}       # gate split: u, Q0.15
+  # Micro-kernel split (generic arrays): 8 scratch slots of B 16-bit values, slot s at SCR + 0x100*s:
+  # 0 pre_r, 1 pre_c, 2 pre_u, 3 tanh(pre_r / 2), 4 tanh(pre_u / 2), 5 rc, 6 c.
+  - {name: SCR,   base: 0x1A000, bytes: "8*0x100"}
 cgra_sum_stride: 0x200   # bytes between the running-sum arrays of the three gates (>= 4*(B+1) + pad)
 cgra_pad_bytes: 0x40     # minimum free bytes before and after every region
+cgra_scr_slot: 0x100     # bytes per micro-kernel scratch slot (>= 2*(B+1) + pad)

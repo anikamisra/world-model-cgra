@@ -56,8 +56,11 @@
 #define GRU_CGRA_RC_BYTES 128  // bytes of RC
 #define GRU_CGRA_U 104960  // CGRA byte address of U
 #define GRU_CGRA_U_BYTES 128  // bytes of U
+#define GRU_CGRA_SCR 106496  // CGRA byte address of SCR
+#define GRU_CGRA_SCR_BYTES 2048  // bytes of SCR
 #define GRU_CGRA_SUM_STRIDE 512  // bytes between the three running-sum arrays
-#define GRU_CGRA_MEM_BYTES 105152  // CGRA byte address space used
+#define GRU_CGRA_SCR_SLOT 256  // bytes per micro-kernel scratch slot
+#define GRU_CGRA_MEM_BYTES 108608  // CGRA byte address space used
 #define GRU_MAC_ITERS 4160  // gru_mac iterations: a dummy column block, then B columns of B
 #define GRU_GATE_ITERS 65  // gate-kernel iterations: a dummy, then B outputs
 #endif

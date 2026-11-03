@@ -27,10 +27,23 @@ extern unsigned char wmcgra_mem[];   // native_test.c: the CGRA byte address spa
 // min(v, c) and max(v, c) for a constant c, branch-free.
 #define MIN_C(v, c) ({ int d_ = (v) + (-(c)); (c) + (d_ & (d_ >> 31)); })
 #define MAX_C(v, c) ({ int d_ = (v) + (-(c)); (c) + (d_ & ((d_ >> 31) ^ -1)); })
+#ifndef GRU_CUSTOM_OPS
 #define SAT16(v) MAX_C(MIN_C((v), 32767), -32768)
+// sat16(rnd(v >> k)), k >= 1.
+#define RSAT_FX(v, k) SAT16(RND((v), (k)))
+#else
+// DFG flow for the specialized architecture (cgra/map.py, custom_ops kernels): each macro becomes a
+// marker  v ^ MAGIC  that cgra/lower_ops.py rewrites into one custom FU op (cgra/ops/gen_ops.py):
+// act16(v, 0) = tanh, act16(v, 1) = sigmoid, rsat16(v, k) = sat16(rnd(v >> k)), rsat16(v, 0) = sat16(v).
+// The native build never defines GRU_CUSTOM_OPS, so the C semantics stay those of the expansion.
+#define WM_OP(v, magic) ((v) ^ (magic))
+#define SAT16(v) WM_OP((v), 0x5A570100)
+#define RSAT_FX(v, k) WM_OP((v), 0x5A570100 + (k))
+#endif
 // Left shift without the C undefined behaviour of shifting a negative value.
 #define SHL(v, k) ((int)((unsigned)(v) << (k)))
 
+#ifndef GRU_CUSTOM_OPS
 // Piecewise-linear tanh, Q4.11 in, Q0.15 out (spec §3.1; golden.fixed.tanh_fx):
 // a = |x|; i = a >> 7; off = a & 127; mag = base[min(i,127)] + rnd(slope * off >> 11);
 // mag = 32767 if i >= 128; mag = min(mag, 32767); restore the sign.
@@ -46,14 +59,20 @@ extern unsigned char wmcgra_mem[];   // native_test.c: the CGRA byte address spa
   (m_ ^ s_) - s_; })
 // sigmoid(v) = 0.5 tanh(v/2) + 0.5: t = rnd(v >> 1); s = sat16(rnd(tanh(t) >> 1) + 16384).
 #define SIGMOID_FX(v) SAT16(RND(TANH_FX(RND((v), 1)), 1) + GRU_SIGMOID_HALF)
+#else
+#define TANH_FX(xv) WM_OP((xv), 0x5A570000)
+#define SIGMOID_FX(v) WM_OP((v), 0x5A570001)
+#endif
+// The micro-kernels split sigmoid around tanh: tanh((v + sh) >> sh) with sh = 1, then SIGPOST.
+#define SIGPOST_FX(y) SAT16(RND((y), 1) + GRU_SIGMOID_HALF)
 
 // Gate pre-activation of output jr for gate g (0 r, 1 c, 2 u), Q4.11:
 // acc = S_g[jr + 1] - S_g[jr] (32-bit wraparound difference of the running sums) + (b << 11),
 // pre = sat16(rnd(acc >> 13)). o2 = 2*jr and o4 = 4*jr are byte offsets.
-#define PRE_FX(g, o2, o4) SAT16(RND(                                                     \
+#define PRE_FX(g, o2, o4) RSAT_FX(                                                       \
   (int)(LD32(GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * (g) + 4 + (o4))                         \
       - LD32(GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * (g) + (o4)))                            \
-  + SHL(LD16(GRU_CGRA_BIAS + 2 * GRU_B * (g) + (o2)), GRU_BIAS_SHIFT), GRU_ACC2PRE_SHIFT))
+  + SHL(LD16(GRU_CGRA_BIAS + 2 * GRU_B * (g) + (o2)), GRU_BIAS_SHIFT), GRU_ACC2PRE_SHIFT)
 // h + rnd(u * (c - h) >> 15), saturated to Q0.15.
 #define BLEND_FX(h, u, c) SAT16((h) + RND((u) * ((c) - (h)), GRU_BLEND_SHIFT))
 #endif

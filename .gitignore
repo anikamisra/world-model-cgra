@@ -10,3 +10,5 @@ results.xml
 *.fst
 # macOS
 .DS_Store
+# Gurobi writes a log into the working directory
+gurobi.log

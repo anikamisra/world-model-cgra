@@ -9,7 +9,7 @@ void gru_gate_a(int n) {
     int o2 = SHL(j, 1) + (-2), o4 = SHL(j, 2) + (-4);
     int pr = PRE_FX(0, o2, o4), pc = PRE_FX(1, o2, o4), pu = PRE_FX(2, o2, o4);
     int r = SIGMOID_FX(pr);
-    ST16(GRU_CGRA_RC + o2, SAT16(RND(r * pc, GRU_RC_SHIFT)));
+    ST16(GRU_CGRA_RC + o2, RSAT_FX(r * pc, GRU_RC_SHIFT));
     ST16(GRU_CGRA_U + o2, SIGMOID_FX(pu));
   }
 }

@@ -6,6 +6,7 @@ Machine-written by `cgra/native_check.py`: the CGRA-ME kernel C (`cgra/kernels/`
 | --- | --- | --- | --- | --- |
 | full | gru_mac, gru_gate | 38 | 2656 | 0 |
 | split | gru_mac, gru_gate_a, gru_gate_b | 38 | 2656 | 0 |
+| micro | gru_mac1 x3, gru_pre x3, gru_act x3, gru_rc, gru_blend | 38 | 2656 | 0 |
 
 | Source | Files | Steps per file | Block-steps per variant |
 | --- | --- | --- | --- |

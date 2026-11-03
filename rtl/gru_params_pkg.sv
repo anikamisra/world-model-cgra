@@ -59,8 +59,11 @@ package gru_params_pkg;
   localparam int CGRA_RC_BYTES = 128;  // bytes of RC
   localparam int CGRA_U = 104960;  // CGRA byte address of U
   localparam int CGRA_U_BYTES = 128;  // bytes of U
+  localparam int CGRA_SCR = 106496;  // CGRA byte address of SCR
+  localparam int CGRA_SCR_BYTES = 2048;  // bytes of SCR
   localparam int CGRA_SUM_STRIDE = 512;  // bytes between the three running-sum arrays
-  localparam int CGRA_MEM_BYTES = 105152;  // CGRA byte address space used
+  localparam int CGRA_SCR_SLOT = 256;  // bytes per micro-kernel scratch slot
+  localparam int CGRA_MEM_BYTES = 108608;  // CGRA byte address space used
   localparam int MAC_ITERS = 4160;  // gru_mac iterations: a dummy column block, then B columns of B
   localparam int GATE_ITERS = 65;  // gate-kernel iterations: a dummy, then B outputs
 endpackage

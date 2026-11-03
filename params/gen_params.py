@@ -88,6 +88,9 @@ def derive(cfg):
     c.append((f'CGRA_{name}', base, f'CGRA byte address of {name}'))
     c.append((f'CGRA_{name}_BYTES', nbytes, f'bytes of {name}'))
   c.append(('CGRA_SUM_STRIDE', stride, 'bytes between the three running-sum arrays'))
+  slot = cfg['cgra_scr_slot']
+  assert slot >= 2 * (B + 1) + pad, 'scratch slots need B + 1 entries plus pad'
+  c.append(('CGRA_SCR_SLOT', slot, 'bytes per micro-kernel scratch slot'))
   c.append(('CGRA_MEM_BYTES', regions[-1][0] + regions[-1][1] + pad, 'CGRA byte address space used'))
   c.append(('MAC_ITERS', (B + 1) * B, 'gru_mac iterations: a dummy column block, then B columns of B'))
   c.append(('GATE_ITERS', B + 1, 'gate-kernel iterations: a dummy, then B outputs'))

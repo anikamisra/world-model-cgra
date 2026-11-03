@@ -26,7 +26,7 @@ docker)
   ;;
 singularity)
   sing=$(command -v singularity || command -v apptainer) \
-    || { echo "ERROR: singularity/apptainer not found (Lighthouse: source scripts/lighthouse_env.sh)" >&2; exit 1; }
+    || { echo "ERROR: singularity/apptainer not found (see scripts/cluster_env.sh)" >&2; exit 1; }
   [ -f "$WMCGRA_HW_SIF" ] || { echo "ERROR: $WMCGRA_HW_SIF missing; run: make setup-hw" >&2; exit 1; }
   # Behave like `docker run`: only the image's environment (--cleanenv), no host home or /tmp
   # (--contain); the container's /tmp and its HOME=/tmp/home are fresh per-run host directories.

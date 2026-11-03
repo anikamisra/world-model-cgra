@@ -23,14 +23,21 @@ make setup           # host venv, wmcgra-hw Docker image, CGRA-ME build
 make verify-step0    # toolchain proof
 ```
 
-On the UMich ARC Lighthouse server (no Docker; H100 GPUs), run everything on a compute node after
-sourcing the environment file, which puts the venv, artifacts and caches on scratch:
+On a Linux machine without Docker (for example an HPC cluster node with Singularity or Apptainer,
+rootless podman and an NVIDIA GPU), source the environment file first. It puts the venv, artifacts
+and caches under `$WMCGRA_SCRATCH` and runs the hardware tools from a Singularity image:
 
 ```sh
-source scripts/lighthouse_env.sh   # WMCGRA_HW_RUNNER=singularity, WMCGRA_CUDA=1, scratch paths
+export WMCGRA_SCRATCH=/path/to/large/scratch/wmcgra   # default ~/wmcgra-scratch
+export WMCGRA_CONTAINER_MODULE=singularity            # only if the runtime is an environment module
+export WMCGRA_CUDA=0                                  # only on a machine without an NVIDIA GPU
+source scripts/cluster_env.sh      # WMCGRA_HW_RUNNER=singularity, WMCGRA_CUDA, scratch paths
 make setup                         # venv (+ JAX CUDA 12 plugin), SIF image via rootless podman, CGRA-ME
 make verify-step0
 ```
+
+On a SLURM cluster, run these on a compute node (1 GPU, 16 CPUs and 64 GB is enough for every
+step), with your own account and partition.
 
 Large or regenerable outputs (venv, Docker build of CGRA-ME, DreamerV3 logdirs) stay out of git;
 they go to `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`). Optional: put a Gurobi

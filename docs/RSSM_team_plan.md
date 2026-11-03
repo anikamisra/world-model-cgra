@@ -178,9 +178,9 @@ At B = 64 the total is 12,864 words, about 25 KB.
 
 ---
 
-## 4. Platform: Linux GPU server (Lighthouse); also macOS arm64
+## 4. Platform: Linux GPU server; also macOS arm64
 
-Since change 7 (§10) the project runs on the UMich ARC Lighthouse server: Linux x86_64, SLURM, nodes with 2× Xeon Platinum 8468 and 8× H100, one node at a time. Steps 0–1 were first done on an Apple M5 Mac, which stays supported.
+Since change 7 (§10) the committed results come from a Linux x86_64 SLURM cluster node (2× Xeon Platinum 8468, H100 GPUs; one node at a time). Steps 0–1 were first done on an Apple M5 Mac, which stays supported. Reproduction instructions are machine-agnostic (change 10): any Linux machine with Docker, or with Singularity/Apptainer and rootless podman, and an NVIDIA GPU for training; on SLURM, with the reader's own account and partition.
 
 The project must also run on Linux machines (change 2, §10). It is split into two layers:
 
@@ -192,7 +192,7 @@ The project must also run on Linux machines (change 2, §10). It is split into t
 - **DreamerV3:** its `requirements.txt` pins `jax[cuda12]==0.4.33` and NVIDIA packages. On macOS, install CPU JAX instead (a jax/jaxlib version with macOS arm64 wheels that works with the pinned commit; start with 0.4.33). Also install `dm_control` and `mujoco` for DMC. ALE, autorom, minerl and DMLab are not needed. Run with `--jax.platform cpu`.
 - **Compute dtype:** vectors are generated in float32 (`--jax.compute_dtype float32`). For training, use whichever of bfloat16 or float32 is faster on this CPU, based on a short trial.
 - **GPU baseline:** NVIDIA H100 through JAX CUDA, and the server CPU through JAX, labelled as such (change 7). DreamerV3 trains on the H100 (`--jax.platform cuda`, `requirements-cuda.lock`); vectors are still generated in float32 on the CPU.
-- **Hardware container on Lighthouse:** there is no Docker. Rootless podman builds the image from the same `docker/Dockerfile`, and Singularity runs it (`WMCGRA_HW_RUNNER=singularity`, `scripts/lighthouse_env.sh`).
+- **Hardware container without Docker** (as on the cluster used for the results): rootless podman builds the image from the same `docker/Dockerfile`, and Singularity/Apptainer runs it (`WMCGRA_HW_RUNNER=singularity`, `scripts/cluster_env.sh`).
 - **HDL tools:** Verilator, Yosys, Icarus Verilog, LLVM 14 and CMake in the `wmcgra-hw` container; cocotb from pip inside it.
 - **CGRA-ME 2.0.1** is at `../cgra-me-release-v2.0.1` next to the repo by default (`$CGRA_ME_ROOT`, read-only). `scripts/setup_cgrame.sh` copies it into `$WMCGRA_ARTIFACTS/cgra-me-<arch>`, applies `cgra/cgra-me.patch`, and builds it inside the container.
 - Ask before installing anything (see `prompt.md`).

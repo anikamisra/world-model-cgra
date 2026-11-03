@@ -19,12 +19,12 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 Before writing project code, Step 0 proves that every tool the project needs runs on this machine. It covers DreamerV3 training on CPU, CGRA-ME turning a C loop into a mapped CGRA configuration, and the CGRA-ME-generated Verilog simulating correctly. It also records what CGRA-ME can and cannot do for our kernel (`results/step0/cgrame_capabilities.md`), which shapes Steps 3–4.
 
 ### Environment design
-The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2 it runs on the UMich ARC Lighthouse server (Linux x86_64, H100 GPUs, no Docker; spec §10 change 7), where Steps 0–1 were re-verified:
+The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2 the committed results come from a Linux x86_64 SLURM cluster node with an H100 GPU and no Docker (spec §10 change 7), where Steps 0–1 were re-verified. Any Linux machine with Docker or Singularity/Apptainer works the same way:
 
 | Layer | Contents | Set up by |
 | --- | --- | --- |
 | Host, native | Python 3.11 venv (`$WMCGRA_VENV`, default `.venv`): DreamerV3 @ e01491f with JAX 0.4.33 (plus its CUDA 12 plugin on GPU servers, `requirements-cuda.lock`), dm_control/mujoco, torch, golden model, workload scripts | `scripts/setup_python.sh` from `requirements.lock` |
-| `wmcgra-hw` image (host-native architecture) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_hw.sh` (a Docker image, or on Lighthouse a Singularity SIF built by rootless podman from the same `docker/Dockerfile`), `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
+| `wmcgra-hw` image (host-native architecture) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_hw.sh` (a Docker image, or, on machines without Docker, a Singularity SIF built by rootless podman from the same `docker/Dockerfile`), `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
 
 - **CGRA-ME source:** read-only at `$CGRA_ME_ROOT`, which defaults to `../cgra-me-release-v2.0.1`. It is copied into `$WMCGRA_ARTIFACTS/cgra-me-<arch>` (default `~/world-model-cgra-artifacts`), patched there with `cgra/cgra-me.patch`, and built there.
 - **What the patch does:**
@@ -100,13 +100,15 @@ Bitstream lengths, latencies and mapping times are in `results/step0/cgrame_smok
 git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
 # macOS: brew install uv colima docker docker-buildx
 #        colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w
-# Lighthouse (no Docker): uv in ~/.local/bin; then, on a compute node
-#   (salloc --account=ramanvr --partition=ramanvr --gpus=1 --cpus-per-task=16 --mem=64G ...):
-#        source scripts/lighthouse_env.sh     # venv, artifacts and caches on scratch
+# Linux without Docker (e.g. an HPC cluster with Singularity/Apptainer and rootless podman):
+#   uv on PATH; on a compute node (on SLURM: 1 GPU, 16 CPUs, 64 GB with your own account):
+#        export WMCGRA_SCRATCH=/path/to/scratch/wmcgra    # venv, artifacts and caches go here
+#        export WMCGRA_CONTAINER_MODULE=singularity       # only if the runtime is a module
+#        source scripts/cluster_env.sh
 make setup          # venv, wmcgra-hw image, CGRA-ME build
 make verify-step0
 ```
-Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a Lighthouse compute node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
+Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a cluster node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
 
 ### Pass criteria
 - `check_env.sh` passes, on the host and in the container.
@@ -227,13 +229,13 @@ None in the kernel or the numerics. Two definitions the spec leaves open:
 ### What and why
 Step 2 trains DreamerV3 on the target workload and records what the GRU step actually sees: real inputs, states and weights from the trained model. These vectors confirm that the frozen fixed-point formats fit real data (range summary). They show the fixed-point kernel meets the accuracy targets of spec §3.1 (accuracy report). They also give every later step committed test data that needs no checkpoint. Step 2 also times the same step on a general-purpose CPU and GPU, the reference the CGRA results are compared with in Step 5.
 
-The project moved to the UMich ARC Lighthouse GPU server in this step (spec §10 change 7). Training and the GPU baseline run on an H100; Steps 0–1 were re-verified there (see Step 0).
+From this step on, the committed results come from a Linux GPU server, a SLURM cluster node with an H100 (spec §10 change 7). Training and the GPU baseline run on the H100; Steps 0–1 were re-verified there (see Step 0).
 
 ### Files added
 | Path | Purpose |
 | --- | --- |
 | `workload/train.sh` | DreamerV3 `--configs dmc_proprio` (size1m, walker-walk, seed 0) with a capped `run.steps`, on `cpu` or `cuda` |
-| `scripts/lighthouse_train.sbatch` | The training job on one Lighthouse H100 (1.1M steps, bfloat16) |
+| `scripts/train.sbatch` | The training job on one GPU of a SLURM cluster (1.1M steps, bfloat16) |
 | `workload/trial_summary.py` | Short training trials → `results/step2/train_trial.{json,md}` (picks the training dtype) |
 | `workload/export_params.py` | Checkpoint → `params/size1m_core_params.npz` (every `_core` parameter, with the checkpoint SHA256) |
 | `workload/dump_vectors.py` | Checkpoint + replay → `vectors/size1m/{imagine,observe}/*.npz` (spec §3.3) |
@@ -246,7 +248,7 @@ The project moved to the UMich ARC Lighthouse GPU server in this step (spec §10
 | `workload/manifest.py`, `vectors/MANIFEST.md` | SHA256 of every committed vector file and of the params, counts, seeds, source checkpoint; `check` mode for `verify-step2` |
 | `workload/generate_step2.sh` | Regenerates every output above from a trained logdir |
 | `workload/vectorlib.py` | Shared helpers for the vector set |
-| `requirements-cuda.{in,lock}`, `scripts/lighthouse_env.sh`, `scripts/setup_hw.sh` | GPU JAX and the Lighthouse environment (see Step 0) |
+| `requirements-cuda.{in,lock}`, `scripts/cluster_env.sh`, `scripts/setup_hw.sh` | GPU JAX and the environment for Linux machines without Docker (see Step 0) |
 
 ### How it works
 **Training.**
@@ -324,17 +326,20 @@ At batch 1 the per-call times are dominated by dispatch overhead, so they set th
 
 ### Rerun from a fresh clone
 ```sh
-make setup             # once (see Step 0); on Lighthouse: source scripts/lighthouse_env.sh first
+make setup             # once (see Step 0); without Docker: source scripts/cluster_env.sh first
 make verify-step2      # manifest hashes, range summary, accuracy report, baseline runs
 ```
 Expected output ends with `verify-step2: PASS` (about 10 s; wall time in `results/step2/runtime.json`). It uses only committed vectors and parameters. The baseline runs into a temporary directory, so the committed baseline numbers stay those of the recorded run.
 
 Full regeneration (needs the GPU for several hours: 1.1M steps at the bfloat16 rate in `results/step2/train_trial.md`; Step 6's `reproduce.sh --full` asks first):
 ```sh
-source scripts/lighthouse_env.sh
-sbatch --output="$WMCGRA_SCRATCH/slurm/train_%j.out" scripts/lighthouse_train.sbatch   # 1.1M steps at the trial rate in train_trial.md
-workload/generate_step2.sh "$WMCGRA_ARTIFACTS/dreamer/dmc_proprio_seed0"              # minutes, on a compute node
+source scripts/cluster_env.sh        # with WMCGRA_SCRATCH etc. as in Step 0
+mkdir -p "$WMCGRA_SCRATCH/slurm"
+sbatch --account=ACCOUNT --partition=PARTITION --output="$WMCGRA_SCRATCH/slurm/train_%j.out" \
+  scripts/train.sbatch                                                    # 1.1M steps at the trial rate in train_trial.md
+workload/generate_step2.sh "$WMCGRA_ARTIFACTS/dreamer/dmc_proprio_seed0"  # minutes, on a GPU node
 ```
+Without SLURM, run the job's command directly on a GPU machine: `workload/train.sh LOGDIR 1100000 bfloat16 cuda`.
 
 ### Pass criteria (spec §6 Step 2)
 `make verify-step2` passes when, from committed data only:

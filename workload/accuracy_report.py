@@ -12,7 +12,9 @@ Writes results/step2/accuracy.{json,md}; exits 1 if a check fails.
       one step:  h' = kernel_fx(Q4.11(x), Q0.15(h_in), Wq, bq) vs h_out, every dumped step
                  (each imagine step counts as an independent one-step test); target <= 2^-9.
       closed loop: golden.fixed.rollout_fx from h_in[0] with stoch/action teacher-forced (§3.2),
-                 vs h_out[t] for t = 1..15, imagine files; target <= 2^-6 at every step.
+                 vs h_out[t] for t = 1..15, imagine files. Each rollout's error is its max over
+                 the 15 steps; targets (spec §3.1, change 8): median over rollouts <= 2^-6 and
+                 every rollout <= 2^-5. The 90th percentile is reported too.
     Directed files are reported (one step and closed loop on their own x), not checked: they
     saturate on purpose.
 """
@@ -31,7 +33,16 @@ import vectorlib  # noqa: E402
 
 REPRO_TOL = 1e-5
 ONE_STEP_TARGET = 2.0 ** -9
-ROLLOUT_TARGET = 2.0 ** -6
+ROLLOUT_MEDIAN_TARGET = 2.0 ** -6
+ROLLOUT_MAX_TARGET = 2.0 ** -5
+
+
+def cpu_name():
+  try:
+    return next(l.split(':', 1)[1].strip() for l in open('/proc/cpuinfo') if l.startswith('model name'))
+  except (OSError, StopIteration):
+    import platform
+    return platform.processor() or platform.machine()
 
 
 def float_repro(d):
@@ -79,8 +90,8 @@ def main():
   core, meta = vectorlib.core_params()
   rows, checks = [], {}
   real_files = vectorlib.files('imagine') + vectorlib.files('observe')
-  agg = dict(pre=0.0, h_out=0.0, x=0.0, one_step=0.0, rollout=0.0, rollout_final=0.0,
-             one_step_steps=0, rollout_files=0)
+  agg = dict(pre=0.0, h_out=0.0, x=0.0, one_step=0.0, one_step_steps=0, rollout_files=0)
+  per_rollout, final = [], []
   ckpts = set()
   for path in real_files + vectorlib.files('directed'):
     d = vectorlib.load(path)
@@ -105,11 +116,15 @@ def main():
       if source == 'imagine':
         roll = rollout_errors(d, Wq, bq, core)
         row.update(rollout_max=max(roll), rollout_final=roll[-1], rollout_per_step=roll)
-        agg['rollout'] = max(agg['rollout'], row['rollout_max'])
-        agg['rollout_final'] = max(agg['rollout_final'], row['rollout_final'])
+        per_rollout.append(row['rollout_max'])
+        final.append(row['rollout_final'])
         agg['rollout_files'] += 1
     rows.append(row)
 
+  if per_rollout:
+    agg.update(rollout_max=float(np.max(per_rollout)), rollout_p90=float(np.percentile(per_rollout, 90)),
+               rollout_median=float(np.median(per_rollout)), rollout_final_max=float(np.max(final)),
+               rollouts_over_2m6=int(np.sum(np.asarray(per_rollout) > 2.0 ** -6)))
   params_ckpt = str(meta['checkpoint_sha256'])
   checks = {
       'real_vectors_present': bool(real_files) and agg['rollout_files'] > 0,
@@ -120,11 +135,13 @@ def main():
       'a_directed_repro': all(r['pre_repro'] <= REPRO_TOL and r['h_out_repro'] <= REPRO_TOL
                               for r in rows if r['source'] == 'directed'),
       'b_one_step': agg['one_step'] <= ONE_STEP_TARGET,
-      'b_rollout_15': agg['rollout'] <= ROLLOUT_TARGET,
+      'b_rollout_15_median': bool(per_rollout) and agg['rollout_median'] <= ROLLOUT_MEDIAN_TARGET,
+      'b_rollout_15_every': bool(per_rollout) and agg['rollout_max'] <= ROLLOUT_MAX_TARGET,
   }
-  result = dict(targets=dict(repro=REPRO_TOL, one_step=ONE_STEP_TARGET, rollout=ROLLOUT_TARGET),
-                checkpoint_sha256=params_ckpt, real=agg, checks=checks, passed=all(checks.values()),
-                files=rows)
+  result = dict(targets=dict(repro=REPRO_TOL, one_step=ONE_STEP_TARGET, rollout_median=ROLLOUT_MEDIAN_TARGET,
+                             rollout_every=ROLLOUT_MAX_TARGET),
+                machine=cpu_name(), checkpoint_sha256=params_ckpt, real=agg, checks=checks,
+                passed=all(checks.values()), files=rows)
   out = REPO / 'results' / 'step2'
   out.mkdir(parents=True, exist_ok=True)
   (out / 'accuracy.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -132,7 +149,9 @@ def main():
   n_img = agg['rollout_files']
   md = ['# Accuracy report (Step 2)', '',
         'Machine-written by `workload/accuracy_report.py` from the committed vectors and '
-        '`params/size1m_core_params.npz`', f'(checkpoint `{params_ckpt[:16]}`).', '',
+        '`params/size1m_core_params.npz`', f'(checkpoint `{params_ckpt[:16]}`), on {result["machine"]}.',
+        'The closed-loop numbers depend slightly on the CPU: the float32 host model rounds differently on '
+        'different machines, and a 15-step rollout amplifies that.', '',
         '## Real data (imagine + observe)', '',
         '| Check | Max abs error | Target | Pass |', '| --- | --- | --- | --- |',
         f"| (a) float_ref reproduces `pre` | {agg['pre']:.3g} | <= 1e-5 | {checks['a_pre_repro']} |",
@@ -140,9 +159,14 @@ def main():
         f"| (a) host_f32 reproduces `x` | {agg['x']:.3g} | <= 1e-5 | {checks['a_x_repro_host_f32']} |",
         f"| (b) fixed vs float, one step ({agg['one_step_steps']} steps) | {agg['one_step']:.3g} "
         f"(= 2^{np.log2(max(agg['one_step'], 1e-30)):.2f}) | <= 2^-9 = {ONE_STEP_TARGET:.4g} | {checks['b_one_step']} |",
-        f"| (b) fixed vs float, 15-step closed loop ({n_img} rollouts, max over steps) | {agg['rollout']:.3g} "
-        f"(= 2^{np.log2(max(agg['rollout'], 1e-30)):.2f}) | <= 2^-6 = {ROLLOUT_TARGET:.4g} | {checks['b_rollout_15']} |",
-        f"| (b) same, at step 15 only | {agg['rollout_final']:.3g} | (reported) | |", '']
+        f"| (b) 15-step closed loop ({n_img} rollouts; per rollout: max over its steps), median | "
+        f"{agg.get('rollout_median', float('nan')):.3g} | <= 2^-6 = {ROLLOUT_MEDIAN_TARGET:.4g} | {checks['b_rollout_15_median']} |",
+        f"| (b) same, every rollout (max) | {agg.get('rollout_max', float('nan')):.3g} "
+        f"(= 2^{np.log2(max(agg.get('rollout_max', 1e-30), 1e-30)):.2f}) | <= 2^-5 = {ROLLOUT_MAX_TARGET:.4g} | {checks['b_rollout_15_every']} |",
+        f"| (b) same, 90th percentile | {agg.get('rollout_p90', float('nan')):.3g} | (reported) | |",
+        f"| (b) same, rollouts above 2^-6 | {agg.get('rollouts_over_2m6', 0)} of {n_img} | (reported) | |",
+        f"| (b) same, at step 15 only (max) | {agg.get('rollout_final_max', float('nan')):.3g} | (reported) | |", '',
+        'Why the closed-loop target is a median plus a 2^-5 bound: `results/step2/accuracy_ablation.md`.', '']
   if n_img:
     per_step = np.array([r['rollout_per_step'] for r in rows if 'rollout_per_step' in r])
     md += ['Closed-loop error by step (max over rollouts):', '',

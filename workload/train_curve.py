@@ -2,12 +2,13 @@
 
 Usage (repo root): .venv/bin/python workload/train_curve.py LOGDIR
 Reads LOGDIR/scores.jsonl (DreamerV3 writes one line per finished training episode with
-'episode/score') and writes results/step2/train_curve.{csv,png}. These are returns of the
+'episode/score') and writes results/step2/train_curve.{csv,png,md}. These are returns of the
 training episodes (the dmc_proprio config runs no separate evaluation episodes), labelled so.
 """
 import csv
 import json
 import pathlib
+import pickle
 import sys
 
 import numpy as np
@@ -46,8 +47,20 @@ def main():
   ax.legend(loc='lower right', frameon=False)
   fig.tight_layout()
   fig.savefig(out / 'train_curve.png')
-  print(f'{len(rows)} episodes, last step {steps[-1] if len(steps) else 0}, '
-        f'mean of last {WINDOW}: {score[-WINDOW:].mean() if len(score) else float("nan"):.1f}')
+  ckpt = (logdir / 'ckpt' / (logdir / 'ckpt' / 'latest').read_text().strip() / 'step.pkl')
+  ckpt_step = int(pickle.loads(ckpt.read_bytes()))
+  md = ['# Training curve (Step 2)', '',
+        'Machine-written by `workload/train_curve.py` from the run\'s `scores.jsonl`. Returns of training '
+        'episodes (dmc_proprio runs no separate evaluation episodes); plot: `train_curve.png`, data: `train_curve.csv`.', '',
+        '| Quantity | Value |', '| --- | --- |',
+        f'| Training episodes | {len(rows)} |',
+        f'| Last logged env step | {int(steps[-1]) if len(steps) else 0} |',
+        f'| Checkpoint env step (vectors and params come from it) | {ckpt_step} |',
+        f'| Mean return, first {WINDOW} episodes | {score[:WINDOW].mean():.1f} |',
+        f'| Mean return, last {WINDOW} episodes | {score[-WINDOW:].mean():.1f} |',
+        f'| Max return | {score.max():.1f} |', '']
+  (out / 'train_curve.md').write_text('\n'.join(md))
+  print('\n'.join(md))
   return 0
 
 

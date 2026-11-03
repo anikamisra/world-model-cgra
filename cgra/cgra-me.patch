@@ -18,11 +18,57 @@ index 2acaf8b..3965314 100644
          NO_DEFAULT_PATH
      )
  else()
+diff --git a/inc/CGRA/OpGraph.h b/inc/CGRA/OpGraph.h
+index 5ad776f..31b3814 100644
+--- a/inc/CGRA/OpGraph.h
++++ b/inc/CGRA/OpGraph.h
+@@ -75,7 +75,10 @@ enum class OpCode : signed char
+     ADD_FULL,
+     ADD_HALF,
+     ADD_QUART,
+-    SELECT
++    SELECT,
++    // world-model-cgra custom ops (cgra/ops/gen_ops.py): PWL tanh/sigmoid and round-shift-saturate.
++    ACT16,
++    RSAT16
+ };
+ 
+ using OperandTag = std::string;
+diff --git a/inc/CGRA/user-inc/UserArchs.h b/inc/CGRA/user-inc/UserArchs.h
+index 75b5061..d36a88e 100644
+--- a/inc/CGRA/user-inc/UserArchs.h
++++ b/inc/CGRA/user-inc/UserArchs.h
+@@ -123,6 +123,17 @@ class UserArchs
+                             }
+             }});
+ 
++            // world-model-cgra: GRU-specialized CGRA (cgra/archs/GruArch.cpp, copied in by setup_cgrame.sh).
++            registerGenerator("gru", ArchitectureGenerator{"world-model-cgra GRU-specialized CGRA", createGruArch, {
++                            {
++                            {"cols", "4"}, // Columns
++                            {"rows", "4"}, // Rows
++                            {"II", "1"}, // II of the arch
++                            {"mac_cols", "1"}, // columns of fused multiply-accumulate PEs (left)
++                            {"act_cols", "1"} // columns of act16/rsat16 PEs (right)
++                            }
++            }});
++
+             registerGenerator("elastic_RIKEN", ArchitectureGenerator{"Elastic RIKEN Architecture", createElasticRIKENArch, {
+                     {
+ 		      {"cols", "4"}, // Columns
+@@ -172,6 +183,7 @@ class UserArchs
+         // Add your function that create the CGRA in-memory architecture, following the prototype below
+         static std::unique_ptr<CGRA> createAdresArch(const ConfigStore& args);
+         static std::unique_ptr<CGRA> createHyCUBEArch(const ConfigStore& args);
++        static std::unique_ptr<CGRA> createGruArch(const ConfigStore& args);  // world-model-cgra
+         static std::unique_ptr<CGRA> createElasticRIKENArch(const ConfigStore& args);
+ };
+ 
 diff --git a/src/core/ModuleFuncUnit.cpp b/src/core/ModuleFuncUnit.cpp
-index c2d8598..3337a7b 100644
+index c2d8598..3543909 100644
 --- a/src/core/ModuleFuncUnit.cpp
 +++ b/src/core/ModuleFuncUnit.cpp
-@@ -29,7 +29,7 @@ const std::map<OpGraphOpCode, LLVMMode> FuncUnit::all_modes =
+@@ -29,10 +29,12 @@ const std::map<OpGraphOpCode, LLVMMode> FuncUnit::all_modes =
      {OpCode::XOR,    {"op_xor",      "xor",         {"assign c = a ^ b;"},      "xor_sel"}},
      {OpCode::SHL,    {"op_shl",      "shl",         {"assign c = a << b;"},     "shl_sel"}},
      {OpCode::LSHR,   {"op_lshr",     "lshr",        {"assign c = a >> b;"},     "lshr_sel"}},
@@ -31,6 +77,24 @@ index c2d8598..3337a7b 100644
      {OpCode::CONST,  {"op_const",    "const",       {"//const;"},               "const_sel"}},
      {OpCode::LOAD,   {"op_load",     "load",        {"//load;"},                "load_sel"}},
      {OpCode::STORE,  {"op_store",    "store",       {"//store;"},               "store_sel"}},
++    // world-model-cgra custom ops; wmcgra_ops.inc is copied in by scripts/setup_cgrame.sh.
++#include "wmcgra_ops.inc"
+     {OpCode::ICMP,   {"op_cmp",	     "cmp",	    {"assign c = a == b? 1: 0;"},"cmp_sel"}}
+ };
+ 
+diff --git a/src/core/OpGraph.cpp b/src/core/OpGraph.cpp
+index 609eb49..f5c46c7 100644
+--- a/src/core/OpGraph.cpp
++++ b/src/core/OpGraph.cpp
+@@ -78,6 +78,8 @@ const auto opcode_names = []{ // immediately invoked
+     {"add_half", OpCode::ADD_HALF},
+     {"add_quart", OpCode::ADD_QUART},
+     {"select", OpCode::SELECT},
++    {"act16", OpCode::ACT16},    // world-model-cgra custom ops
++    {"rsat16", OpCode::RSAT16},
+     {"int2fp", OpCode::INT2FP},
+     };
+     std::sort(result.begin(), result.end());
 diff --git a/src/core/OpGraphProcedures.cpp b/src/core/OpGraphProcedures.cpp
 index c0b34c0..51f1240 100644
 --- a/src/core/OpGraphProcedures.cpp

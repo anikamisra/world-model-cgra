@@ -31,3 +31,19 @@ index c2d8598..3337a7b 100644
      {OpCode::CONST,  {"op_const",    "const",       {"//const;"},               "const_sel"}},
      {OpCode::LOAD,   {"op_load",     "load",        {"//load;"},                "load_sel"}},
      {OpCode::STORE,  {"op_store",    "store",       {"//store;"},               "store_sel"}},
+diff --git a/src/core/OpGraphProcedures.cpp b/src/core/OpGraphProcedures.cpp
+index c0b34c0..51f1240 100644
+--- a/src/core/OpGraphProcedures.cpp
++++ b/src/core/OpGraphProcedures.cpp
+@@ -453,7 +453,10 @@ OpGraph propagateConstants(OpGraph og) {
+ }
+ 
+ OpGraph distributeConstants(OpGraph og) {
+-    for (const auto& op : og.opNodes()) {
++    // world-model-cgra: iterate over a copy. og.insert() below appends to og.opNodes(), and when
++    // that vector reallocates, iterating it directly reads freed memory (segfault on large DFGs).
++    const auto initial_op_nodes = og.opNodes();
++    for (const auto& op : initial_op_nodes) {
+         const auto& op_ref = og.getNodeRef(op);
+         if (op_ref.getOpCode() != OpGraphOpCode::CONST) { continue; }
+ 

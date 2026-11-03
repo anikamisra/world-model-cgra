@@ -32,3 +32,22 @@ address_map:
   - {name: x,    words: "B"}
   - {name: h,    words: "B"}
   - {name: tanh, words: "256"}     # 128 bases, then 128 slopes
+
+# CGRA-side byte addresses used by the Step 3 kernels (cgra/kernels/). The kernels read and write
+# memory through CGRA-ME memory ports with byte addresses; 16-bit values sit at base + 2*index and
+# 32-bit values at base + 4*index. Regions are padded: the kernels' leading dummy iteration
+# touches index -1 and the array may run a few drain iterations past the end (CGRA-ME has no
+# hardware trip count), so every region keeps pad bytes before and after its data.
+# Step 4 maps the host word address map above onto these regions.
+cgra_memory:
+  - {name: W,     base: 0x10000, bytes: "2*3*B*B"}   # W[i][j] at 2*(i*3B + j)
+  - {name: BIAS,  base: 0x18000, bytes: "2*3*B"}     # b (update bias includes the -1)
+  - {name: X,     base: 0x18400, bytes: "2*B"}
+  - {name: H,     base: 0x18800, bytes: "2*B"}
+  - {name: TBASE, base: 0x18C00, bytes: "2*128"}     # tanh bases
+  - {name: TSLOPE, base: 0x18E00, bytes: "2*128"}    # tanh slopes
+  - {name: SUM,   base: 0x19000, bytes: "3*0x200"}   # running sums S_g[j], 32-bit, gate g at +0x200*g
+  - {name: RC,    base: 0x19800, bytes: "2*B"}       # gate split: sat16(r * c_pre), Q4.11
+  - {name: U,     base: 0x19A00, bytes: "2*B"}       # gate split: u, Q0.15
+cgra_sum_stride: 0x200   # bytes between the running-sum arrays of the three gates (>= 4*(B+1) + pad)
+cgra_pad_bytes: 0x40     # minimum free bytes before and after every region

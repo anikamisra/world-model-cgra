@@ -44,7 +44,7 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - **Checkpoints:** `LOGDIR/ckpt/<latest>/agent.pkl` is a plain pickle, `{'params': {...float32 numpy}, 'counters'}`, with keys such as `dyn/dyngru/kernel`.
   - DreamerV3 saves only every `run.save_every` (900 s) and not at the end, so the last checkpoint falls a little before `run.steps`.
   - The replay is saved as chunks in `LOGDIR/replay/*.npz` at checkpoint time.
-- **Golden model:** `golden/` matches `RSSM._core` within 1e-5. `golden/host.py` and `golden/float_ref.py` accumulate matrix products in a fixed order. BLAS made the closed-loop numbers depend on the thread count (spec §10 change 8).
+- **Golden model:** `golden/` matches `RSSM._core` within 1e-5. `golden/host.py` and `golden/float_ref.py` accumulate matrix products in a fixed order. BLAS made the closed-loop numbers depend on the thread count and CPU (spec §10 change 8). Since the fix, the accuracy report is identical on the login node and the compute nodes.
 - **Closed-loop accuracy is dominated by a few chaotic rollouts** (`results/step2/accuracy_ablation.md`), hence the median + 2⁻⁵ target of change 8.
 - **CGRA-ME on x86 vs arm64:** ClusteredMapper's II=2 smoke mapping chose a different output pin. Regenerate and compare `mapping.csv` on one machine.
 - **Step 3 findings** (`results/step0/cgrame_capabilities.md`):

@@ -309,7 +309,7 @@ The project moved to the UMich ARC Lighthouse GPU server in this step (spec §10
 
 Neither spec fallback helps. 256 tanh segments gives a worst rollout of 0.0328, and Q1.14 weights are ruled out because max |W| = 2.5714. 24-bit Q2.21 weights still give 0.0169. The medians grow smoothly with each quantization (0.0003 → 0.0066), while the worst case jumps around between rungs. A few rollouts amplify any small perturbation over 15 steps. The approved target therefore bounds the median by 2⁻⁶ and every rollout by 2⁻⁵.
 
-**Determinism fix.** The first closed-loop numbers changed with the OpenBLAS thread count on the same machine. `golden/host.py` and `golden/float_ref.py` now accumulate their float32 matrix products in a fixed order (spec §3.2), and Step 1 still passes (`results/step1/numerics.md`). The results above come from a Xeon Platinum 8468 compute node. The float32 host model can round differently on other CPUs, which shifts the closed-loop numbers slightly.
+**Determinism fix.** The first closed-loop numbers changed with the OpenBLAS thread count on the same machine. `golden/host.py` and `golden/float_ref.py` now accumulate their float32 matrix products in a fixed order (spec §3.2), and Step 1 still passes (`results/step1/numerics.md`). The results above come from a Xeon Platinum 8468 compute node. With the fix, rerunning `workload/accuracy_report.py` on the login node (Xeon E5-2680 v3, AVX2 only) gives an identical `accuracy.json` apart from the machine name. A different CPU or NumPy build could still round `exp` or `tanh` differently, and a 15-step rollout would amplify that.
 
 **Baselines** (`results/step2/baseline.md`, JAX 0.4.33 jit, float32, median of 200 calls):
 

@@ -150,8 +150,9 @@ def main():
   md = ['# Accuracy report (Step 2)', '',
         'Machine-written by `workload/accuracy_report.py` from the committed vectors and '
         '`params/size1m_core_params.npz`', f'(checkpoint `{params_ckpt[:16]}`), on {result["machine"]}.',
-        'The closed-loop numbers depend slightly on the CPU: the float32 host model rounds differently on '
-        'different machines, and a 15-step rollout amplifies that.', '',
+        'The host model accumulates in a fixed order (spec §3.2), so the report is the same on every run of a '
+        'machine; a 15-step rollout would amplify any last-bit difference that another CPU or NumPy build '
+        'introduces (e.g. in exp or tanh).', '',
         '## Real data (imagine + observe)', '',
         '| Check | Max abs error | Target | Pass |', '| --- | --- | --- | --- |',
         f"| (a) float_ref reproduces `pre` | {agg['pre']:.3g} | <= 1e-5 | {checks['a_pre_repro']} |",

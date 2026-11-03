@@ -2,7 +2,7 @@
 
 Machine-written by `workload/accuracy_report.py` from the committed vectors and `params/size1m_core_params.npz`
 (checkpoint `257f228bf4f045f2`), on Intel(R) Xeon(R) Platinum 8468.
-The closed-loop numbers depend slightly on the CPU: the float32 host model rounds differently on different machines, and a 15-step rollout amplifies that.
+The host model accumulates in a fixed order (spec §3.2), so the report is the same on every run of a machine; a 15-step rollout would amplify any last-bit difference that another CPU or NumPy build introduces (e.g. in exp or tanh).
 
 ## Real data (imagine + observe)
 

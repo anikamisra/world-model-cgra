@@ -39,6 +39,7 @@ async def kernel(dut):
     if dut.cfg_done.value == 1:
       break
     assert cfg_cycles < 10_000_000, 'configurator never finished'
+  dut._log.info('configured: %d cycles', cfg_cycles)
   dut.cfg_enable.value = 0
   await RisingEdge(dut.clk)
   dut.cgra_reset.value = 0
@@ -49,6 +50,8 @@ async def kernel(dut):
     if dut.stop_seen.value == 1:
       stop_cycle = cycle
       break
+    if cycle % 1000 == 0:
+      dut._log.info('running: cycle %d', cycle)
   for _ in range(tail):
     await RisingEdge(dut.clk)
   dut.cgra_enable.value = 0

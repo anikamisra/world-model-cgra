@@ -8,7 +8,8 @@ testbench.v (the bitstream configurator, --gen-testbench). This script
      (cgra/kernels/native_test.c, bit-exact with golden.fixed per results/step3/native_check.md);
   2. generates kernel_top.sv: configurator -> scan chain (as in the Step 0 smoke harness), the
      array, and cgra_ram.sv behind every memory port (IO inputs tied to 0);
-  3. simulates with Verilator (CGRA-ME's don't-care configuration bits pinned to 0) and compares:
+  3. simulates with Verilator (CGRA-ME's don't-care configuration bits pinned to 0, configuration
+     cells held at 0 while the array is in reset: hold_config_in_reset) and compares:
        the values in CASES: accumulators (S_g[j+1] - S_g[j]) for gru_mac/gru_mac1, h for the gate
        and blend kernels, the output scratch slot for the other micro-kernels.
   Kernel inputs (function arguments, which CGRA-ME maps to IO pins) are driven with the test
@@ -164,6 +165,27 @@ def write_top(path, mems, ios, pin_values):
       '`default_nettype wire', '']))
 
 
+CFG_SELECT = re.compile(r'assign select = (config_reg\[[^\]]+\]);')
+
+
+def hold_config_in_reset(rtl):
+  """Simulation copy of CGRA-ME's array: every configuration cell outputs 0 while CGRA_Reset is high.
+
+  The scan chain shifts the bitstream through live configuration cells, so while it loads (the
+  array is held in reset) the crossbar selects pass through arbitrary intermediate states. Some of
+  them close routing rings (crossbar -> neighbour -> crossbar, no register), and a ring that holds
+  two different values never settles in a zero-delay simulation: Verilator aborts with "Active
+  region did not converge". In hardware the garbage is harmless (registers are in reset and RAM
+  writes are gated on enable, cgra_ram.sv). Holding the outputs at 0 during reset models a
+  configuration that takes effect at release; with all selects 0 every crossbar output reads its
+  north input, which has no ring. After release the cells behave exactly as generated.
+  """
+  out, n = CFG_SELECT.subn(r"assign select = CGRA_Reset ? {size{1'b0}} : \1;", rtl)
+  cells = len(re.findall(r'^module cgrame_configcell_', rtl, re.M))
+  assert n == cells and n > 0, f'patched {n} configuration-cell outputs, expected {cells}'
+  return out
+
+
 def main():
   work, kernel, ii = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
   sim = work / 'sim'
@@ -185,9 +207,10 @@ def main():
   # such as registered inputs, breaks mappings that pass with 0; docs/WRITEUP.md, Step 3).
   dc = os.environ.get('KTB_DC', '0')
   (sim / 'configurator.v').write_text((work / 'testbench.v').read_text().replace("1'bx", f"1'b{dc}"))
+  (sim / 'cgrame_sim.v').write_text(hold_config_in_reset((work / 'rtl' / 'cgrame.v').read_text()))
   from cocotb.runner import get_results, get_runner
   runner = get_runner('verilator')
-  runner.build(sources=[work / 'rtl' / 'cgrame.v', sim / 'configurator.v', TB / 'cgra_ram.sv', sim / 'kernel_top.sv'],
+  runner.build(sources=[sim / 'cgrame_sim.v', sim / 'configurator.v', TB / 'cgra_ram.sv', sim / 'kernel_top.sv'],
                hdl_toplevel='kernel_top', build_dir=sim, always=True, timescale=('1ns', '1ps'),
                build_args=['-Wno-fatal', '-Wno-lint', '-Wno-style', '-Wno-MULTIDRIVEN'])
   res_json = sim / 'result.json'

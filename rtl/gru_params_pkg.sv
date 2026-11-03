@@ -64,7 +64,8 @@ package gru_params_pkg;
   localparam int CGRA_SUM_STRIDE = 512;  // bytes between the three running-sum arrays
   localparam int CGRA_SCR_SLOT = 256;  // bytes per micro-kernel scratch slot
   localparam int CGRA_MEM_BYTES = 108608;  // CGRA byte address space used
-  localparam int MAC_ITERS = 4160;  // gru_mac iterations: a dummy column block, then B columns of B
+  localparam int MAC_DUMMY = 2;  // leading dummy column blocks of the MAC kernels
+  localparam int MAC_ITERS = 4224;  // MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B
   localparam int GATE_ITERS = 65;  // gate-kernel iterations: a dummy, then B outputs
 endpackage
 /* verilator lint_on UNUSEDPARAM */

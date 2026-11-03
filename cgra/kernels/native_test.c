@@ -36,9 +36,9 @@ unsigned char wmcgra_mem[GRU_CGRA_MEM_BYTES];
 // One step of the micro-kernel split: the sequence of runs (and IO inputs) the array executes.
 static void micro_step(void) {
   for (int g = 0; g < 3; g++)
-    gru_mac1(GRU_MAC_ITERS, GRU_CGRA_W + 2 * GRU_B * g - 2, GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * g);
+    gru_mac1(GRU_MAC_ITERS, GRU_CGRA_W + 2 * GRU_B * g - 2 * GRU_MAC_DUMMY, GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * g);
   for (int g = 0; g < 3; g++)
-    gru_pre(GRU_GATE_ITERS, GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * g - 4, GRU_CGRA_BIAS + 2 * GRU_B * g - 2,
+    gru_pre(GRU_GATE_ITERS, GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * g + 4 * (GRU_MAC_DUMMY - 2), GRU_CGRA_BIAS + 2 * GRU_B * g - 2,
             GRU_CGRA_SCR + SLOT * g - 2);
   gru_act(GRU_GATE_ITERS, GRU_CGRA_SCR + 0 * SLOT - 2, GRU_CGRA_SCR + 3 * SLOT - 2, 1);  // tanh(pre_r / 2)
   gru_act(GRU_GATE_ITERS, GRU_CGRA_SCR + 2 * SLOT - 2, GRU_CGRA_SCR + 4 * SLOT - 2, 1);  // tanh(pre_u / 2)

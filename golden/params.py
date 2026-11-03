@@ -62,5 +62,6 @@ CGRA_SCR_BYTES = 2048  # bytes of SCR
 CGRA_SUM_STRIDE = 512  # bytes between the three running-sum arrays
 CGRA_SCR_SLOT = 256  # bytes per micro-kernel scratch slot
 CGRA_MEM_BYTES = 108608  # CGRA byte address space used
-MAC_ITERS = 4160  # gru_mac iterations: a dummy column block, then B columns of B
+MAC_DUMMY = 2  # leading dummy column blocks of the MAC kernels
+MAC_ITERS = 4224  # MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B
 GATE_ITERS = 65  # gate-kernel iterations: a dummy, then B outputs

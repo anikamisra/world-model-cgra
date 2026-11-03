@@ -67,11 +67,12 @@ extern unsigned char wmcgra_mem[];   // native_test.c: the CGRA byte address spa
 #define SIGPOST_FX(y) SAT16(RND((y), 1) + GRU_SIGMOID_HALF)
 
 // Gate pre-activation of output jr for gate g (0 r, 1 c, 2 u), Q4.11:
-// acc = S_g[jr + 1] - S_g[jr] (32-bit wraparound difference of the running sums) + (b << 11),
+// acc = S_g[jr + D] - S_g[jr + D - 1] (32-bit wraparound difference of the running sums, D =
+// MAC_DUMMY) + (b << 11),
 // pre = sat16(rnd(acc >> 13)). o2 = 2*jr and o4 = 4*jr are byte offsets.
 #define PRE_FX(g, o2, o4) RSAT_FX(                                                       \
-  (int)(LD32(GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * (g) + 4 + (o4))                         \
-      - LD32(GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * (g) + (o4)))                            \
+  (int)(LD32(GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * (g) + 4 * GRU_MAC_DUMMY + (o4))         \
+      - LD32(GRU_CGRA_SUM + GRU_CGRA_SUM_STRIDE * (g) + 4 * (GRU_MAC_DUMMY - 1) + (o4)))  \
   + SHL(LD16(GRU_CGRA_BIAS + 2 * GRU_B * (g) + (o2)), GRU_BIAS_SHIFT), GRU_ACC2PRE_SHIFT)
 // h + rnd(u * (c - h) >> 15), saturated to Q0.15.
 #define BLEND_FX(h, u, c) SAT16((h) + RND((u) * ((c) - (h)), GRU_BLEND_SHIFT))

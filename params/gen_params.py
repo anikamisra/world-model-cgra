@@ -79,7 +79,9 @@ def derive(cfg):
   c.append(('ADDR_BITS', max(1, (addr - 1).bit_length()), 'host address width'))
   # CGRA-side byte addresses of the Step 3 kernels: padded, non-overlapping regions.
   pad, stride = cfg['cgra_pad_bytes'], cfg['cgra_sum_stride']
-  assert stride >= 4 * (B + 1) + pad, 'running-sum arrays need B + 1 entries plus pad'
+  dummy = cfg['cgra_mac_dummy_blocks']
+  assert dummy >= 1
+  assert stride >= 4 * (B + dummy + 1) + pad, 'running-sum arrays need B + D + 1 entries plus pad'
   regions = sorted(((r['base'], eval_words(r['bytes'], B), r['name']) for r in cfg['cgra_memory']))
   assert regions[0][0] >= pad
   for (b0, n0, name0), (b1, _, name1) in zip(regions, regions[1:]):
@@ -92,7 +94,8 @@ def derive(cfg):
   assert slot >= 2 * (B + 1) + pad, 'scratch slots need B + 1 entries plus pad'
   c.append(('CGRA_SCR_SLOT', slot, 'bytes per micro-kernel scratch slot'))
   c.append(('CGRA_MEM_BYTES', regions[-1][0] + regions[-1][1] + pad, 'CGRA byte address space used'))
-  c.append(('MAC_ITERS', (B + 1) * B, 'gru_mac iterations: a dummy column block, then B columns of B'))
+  c.append(('MAC_DUMMY', dummy, 'leading dummy column blocks of the MAC kernels'))
+  c.append(('MAC_ITERS', (B + dummy) * B, 'MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B'))
   c.append(('GATE_ITERS', B + 1, 'gate-kernel iterations: a dummy, then B outputs'))
   return c
 

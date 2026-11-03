@@ -31,6 +31,24 @@ archs:
   adres4:  {id: adres, opts: "rows=4 cols=4"}
   adres8:  {id: adres, opts: "rows=8 cols=8"}
   gru4:    {id: gru, opts: "rows=4 cols=4 mac_cols=1 act_cols=1"}   # specialized (cgra/archs/GruArch.cpp)
+  gru4h:   {id: gru, opts: "rows=4 cols=4 mac_cols=4 act_cols=4"}   # specialized, homogeneous (every PE MAC + ACT)
+
+# One GRU block step on each array: kernel runs in order ("k xN" = N runs reusing k's configuration).
+# eval/analytical_model.py; the RTL integration (Step 4) runs the same sequence.
+schedules:
+  hycube4: [gru_mac1 x3, gru_pre x3, gru_act x2, gru_rc, gru_act, gru_blend]
+  hycube8: [gru_mac1 x3, gru_pre x3, gru_act x2, gru_rc, gru_act, gru_blend]
 
 jobs:
-  - {kernel: gru_mac, arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  # Generic HyCUBE 4x4: the micro-kernel split (the whole MAC or gate does not map, docs/WRITEUP.md)
+  - {kernel: gru_mac1,  arch: hycube4, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_pre,   arch: hycube4, mapper: ClusteredMapper, ii: 3}
+  - {kernel: gru_act,   arch: hycube4, mapper: ClusteredMapper, ii: 5}
+  - {kernel: gru_rc,    arch: hycube4, mapper: ClusteredMapper, ii: 3}
+  - {kernel: gru_blend, arch: hycube4, mapper: ClusteredMapper, ii: 3}
+  # Generic HyCUBE 8x8
+  - {kernel: gru_mac1,  arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_pre,   arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_act,   arch: hycube8, mapper: ClusteredMapper, ii: 3}
+  - {kernel: gru_rc,    arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_blend, arch: hycube8, mapper: ClusteredMapper, ii: 2}

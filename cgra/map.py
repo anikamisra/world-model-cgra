@@ -124,7 +124,7 @@ def mapping_usage(mapping_dot):
 
 def run_job(job, specs):
   kname, arch, mapper, ii = job['kernel'], job['arch'], job['mapper'], job['ii']
-  jid = f"{kname}__{arch}__{mapper}__ii{ii}"
+  jid = f"{kname}__{arch}__{mapper}__ii{ii}" + ''.join(f'__{k}{v}' for k, v in sorted(job.get('mapper_opts', {}).items()))
   kspec, aspec = specs['kernels'][kname], specs['archs'][arch]
   arch_args = ['-c', aspec['id'], '--arch-opts', aspec['opts']]
   row = dict(kernel=kname, arch=arch, arch_opts=f"{aspec['id']} {aspec['opts']}", mapper=mapper, ii=ii,
@@ -148,7 +148,8 @@ def run_job(job, specs):
   cmd = ['cgrame', *arch_args, '-i', str(ii), '-m', mapper, '-t', str(job.get('timeout_s', specs['timeout_s'])),
          '-g', 'graph.dot', '-o', 'mapping.dot']
   if opts:
-    cmd += ['--mapper-opts', ' '.join(f'{k}={v}' for k, v in opts.items())]
+    # CGRA-ME's option keys are <Mapper>.<option>; unprefixed overrides are silently ignored.
+    cmd += ['--mapper-opts', ' '.join(f'{mapper}.{k}={v}' for k, v in opts.items())]
   if 'fixed_ports' in job:
     shutil.copy(REPO / job['fixed_ports'], work / 'fixed_ports.txt')
     cmd += ['--fixed-ports', 'fixed_ports.txt']

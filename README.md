@@ -9,8 +9,9 @@ the RTL bit for bit against a golden model driven by real DreamerV3 data.
 
 ## Quick start (macOS Apple Silicon or Linux)
 
-Prerequisites: git, [uv](https://docs.astral.sh/uv/), a running Docker engine, and CGRA-ME v2.0.1
-unpacked next to this repo (or `export CGRA_ME_ROOT=/path/to/cgra-me-release-v2.0.1`).
+Prerequisites: git, [uv](https://docs.astral.sh/uv/), a running Docker engine (or, on clusters
+without Docker, Singularity/Apptainer plus podman), and CGRA-ME v2.0.1 unpacked next to this repo
+(or `export CGRA_ME_ROOT=/path/to/cgra-me-release-v2.0.1`).
 
 ```sh
 # macOS only: a Docker engine via colima
@@ -20,6 +21,15 @@ colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:
 git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
 make setup           # host venv, wmcgra-hw Docker image, CGRA-ME build
 make verify-step0    # toolchain proof
+```
+
+On the UMich ARC Lighthouse server (no Docker; H100 GPUs), run everything on a compute node after
+sourcing the environment file, which puts the venv, artifacts and caches on scratch:
+
+```sh
+source scripts/lighthouse_env.sh   # WMCGRA_HW_RUNNER=singularity, WMCGRA_CUDA=1, scratch paths
+make setup                         # venv (+ JAX CUDA 12 plugin), SIF image via rootless podman, CGRA-ME
+make verify-step0
 ```
 
 Large or regenerable outputs (venv, Docker build of CGRA-ME, DreamerV3 logdirs) stay out of git;

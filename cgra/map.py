@@ -128,9 +128,15 @@ def mapping_usage(mapping_dot):
   return {k: len(v) for k, v in used.items()}
 
 
+def job_id(job):
+  """Work-directory name of a job: kernel__arch__mapper__iiN[__<opt><value>...]."""
+  return (f"{job['kernel']}__{job['arch']}__{job['mapper']}__ii{job['ii']}"
+          + ''.join(f'__{k}{v}' for k, v in sorted(job.get('mapper_opts', {}).items())))
+
+
 def run_job(job, specs):
   kname, arch, mapper, ii = job['kernel'], job['arch'], job['mapper'], job['ii']
-  jid = f"{kname}__{arch}__{mapper}__ii{ii}" + ''.join(f'__{k}{v}' for k, v in sorted(job.get('mapper_opts', {}).items()))
+  jid = job_id(job)
   kspec, aspec = specs['kernels'][kname], specs['archs'][arch]
   arch_args = ['-c', aspec['id'], '--arch-opts', aspec['opts']]
   row = dict(kernel=kname, arch=arch, arch_opts=f"{aspec['id']} {aspec['opts']}", mapper=mapper, ii=ii,

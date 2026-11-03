@@ -1,0 +1,160 @@
+{
+ "arch": "hycube4",
+ "arch_opts": "hycube rows=4 cols=4",
+ "contexts": 5,
+ "cfg_bits": 5483,
+ "cgrame_v_from": "gru_act__hycube4__ClusteredMapper__ii5",
+ "kernels": [
+  {
+   "kernel": "gru_mac1",
+   "ii": 1,
+   "job": "gru_mac1__hycube4__ClusteredMapper__ii1",
+   "cfg_sha256": "caae35ede183c51959f586cd4c657f44ceb69d64af8992c7b81584c55a28b5eb"
+  },
+  {
+   "kernel": "gru_pre",
+   "ii": 2,
+   "job": "gru_pre__hycube4__ClusteredMapper__ii2",
+   "cfg_sha256": "11acdf10edfca0240dc931776dccf800b575ef9bc05ee52398b2a196c92a98eb"
+  },
+  {
+   "kernel": "gru_act",
+   "ii": 5,
+   "job": "gru_act__hycube4__ClusteredMapper__ii5",
+   "cfg_sha256": "ce1bbe8c790a42775decc65297a90b9adefb2bf8ef3bd6b4f6663e798bd66e17"
+  },
+  {
+   "kernel": "gru_rc",
+   "ii": 2,
+   "job": "gru_rc__hycube4__ClusteredMapper__ii2",
+   "cfg_sha256": "969a4a2ea356a89a9b1d0a12ff3c243a2152aa6a8bdfb85f0201a703ab7a7bae"
+  },
+  {
+   "kernel": "gru_blend",
+   "ii": 3,
+   "job": "gru_blend__hycube4__ClusteredMapper__ii3",
+   "cfg_sha256": "a0e355dd5598940000b794cd4f6b0dc160efd841369d0c27a6f08a8f281cc0d6"
+  }
+ ],
+ "runs": [
+  {
+   "kernel": "gru_mac1",
+   "args": {
+    "w_base": 65534,
+    "s_base": 102400
+   },
+   "drain": 102660,
+   "tail": 72
+  },
+  {
+   "kernel": "gru_mac1",
+   "args": {
+    "w_base": 65662,
+    "s_base": 102912
+   },
+   "drain": 103172,
+   "tail": 72
+  },
+  {
+   "kernel": "gru_mac1",
+   "args": {
+    "w_base": 65790,
+    "s_base": 103424
+   },
+   "drain": 103684,
+   "tail": 72
+  },
+  {
+   "kernel": "gru_pre",
+   "args": {
+    "s_base": 102396,
+    "b_base": 98302,
+    "o_base": 106494
+   },
+   "drain": 106624,
+   "tail": 80
+  },
+  {
+   "kernel": "gru_pre",
+   "args": {
+    "s_base": 102908,
+    "b_base": 98430,
+    "o_base": 106750
+   },
+   "drain": 106880,
+   "tail": 80
+  },
+  {
+   "kernel": "gru_pre",
+   "args": {
+    "s_base": 103420,
+    "b_base": 98558,
+    "o_base": 107006
+   },
+   "drain": 107136,
+   "tail": 80
+  },
+  {
+   "kernel": "gru_act",
+   "args": {
+    "i_base": 106494,
+    "o_base": 107262,
+    "sh": 1
+   },
+   "drain": 107392,
+   "tail": 104
+  },
+  {
+   "kernel": "gru_act",
+   "args": {
+    "i_base": 107006,
+    "o_base": 107518,
+    "sh": 1
+   },
+   "drain": 107648,
+   "tail": 104
+  },
+  {
+   "kernel": "gru_rc",
+   "args": {},
+   "drain": 107904,
+   "tail": 80
+  },
+  {
+   "kernel": "gru_act",
+   "args": {
+    "i_base": 107774,
+    "o_base": 108030,
+    "sh": 0
+   },
+   "drain": 108160,
+   "tail": 104
+  },
+  {
+   "kernel": "gru_blend",
+   "args": {},
+   "drain": 100480,
+   "tail": 88
+  }
+ ],
+ "memory_ports": [
+  "mem_0",
+  "mem_1",
+  "mem_2",
+  "mem_3"
+ ],
+ "io_pins": [
+  "io_bottom_0",
+  "io_bottom_1",
+  "io_bottom_2",
+  "io_bottom_3",
+  "io_right_0",
+  "io_right_1",
+  "io_right_2",
+  "io_right_3",
+  "io_top_0",
+  "io_top_1",
+  "io_top_2",
+  "io_top_3"
+ ]
+}

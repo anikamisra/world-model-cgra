@@ -8,7 +8,7 @@ SHELL := bash
 PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 submodules setup-python setup-hw setup-cgrame check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 submodules setup-python setup-hw setup-cgrame check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -91,8 +91,22 @@ _verify-step3:
 	$(PY) eval/analytical_model.py
 	@echo "verify-step3: PASS"
 
+# ---- Step 4: RTL integration (gru_block on each array; needs the build from make setup-cgrame) ----
+verify-step4:
+	$(TIMEIT) results/step4/runtime.json verify-step4 -- $(MAKE) --no-print-directory _verify-step4
+
+_verify-step4:
+	$(PY) params/gen_params.py --check
+	@# rtl/generated/ is what rtl/gen_rtl.py writes from the listed mappings (re-maps every scheduled kernel).
+	$(HW) python3 rtl/gen_rtl.py --check
+	$(HW) python3 rtl/lint.py
+	@# Every scheduled kernel's Step 3 testbench on the shared array, with its re-packed bitstream.
+	$(HW) python3 rtl/check_shared_array.py
+	$(HW) python3 tb/gru_block/run_smoke.py
+	@echo "verify-step4: PASS"
+
 # ---- later steps: implemented by their own PRs ----
-verify-step4 verify-step5 verify-step6:
+verify-step5 verify-step6:
 	@echo "$@: not implemented yet"; exit 1
 
 reproduce-fast:

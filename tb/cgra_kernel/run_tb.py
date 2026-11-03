@@ -70,10 +70,9 @@ acc_vals = lambda gates: (lambda m: [(U32(m, sum_addr(g, j + P.MAC_DUMMY)) - U32
 CASES = {
     'gru_mac': dict(run=FULL, chain=[], stop=sum_addr(2, P.B + P.MAC_DUMMY), values=acc_vals(range(3))),
     'gru_gate': dict(run=('gru_gate', {}), chain=[FULL], stop=P.CGRA_H + 2 * P.B, values=h_vals),
-    'gru_gate_a': dict(run=('gru_gate_a', {}), chain=[FULL], stop=P.CGRA_U + 2 * P.B,
-                       values=lambda m: [S16(m, P.CGRA_RC + 2 * j) for j in range(P.B)]
-                       + [S16(m, P.CGRA_U + 2 * j) for j in range(P.B)]),
-    'gru_gate_b': dict(run=('gru_gate_b', {}), chain=[FULL, ('gru_gate_a', {})], stop=P.CGRA_H + 2 * P.B,
+    'gru_gate_r': dict(run=('gru_gate_r', {}), chain=[FULL], stop=P.CGRA_RC + 2 * P.B,
+                       values=lambda m: [S16(m, P.CGRA_RC + 2 * j) for j in range(P.B)]),
+    'gru_gate_h': dict(run=('gru_gate_h', {}), chain=[FULL, ('gru_gate_r', {})], stop=P.CGRA_H + 2 * P.B,
                        values=h_vals),
     'gru_mac1': dict(run=MAC1_C, chain=[], stop=sum_addr(1, P.B + P.MAC_DUMMY), values=acc_vals([1])),
     'gru_pre': dict(run=PRE[1], chain=[FULL], stop=slot(1) + 2 * P.B, values=slot_vals(1)),

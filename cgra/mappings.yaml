@@ -1,6 +1,9 @@
-# Step 3 mapping jobs for cgra/map.py: one row of results/step3/mapping.csv per job.
-# Generic arrays: CGRA-ME's built-in HyCUBE (crossbar interconnect) and ADRES, unmodified (spec §10
-# change 9). The IIs listed are the smallest at which each mapper succeeded in exploration.
+# Step 3 mapping jobs for cgra/map.py: one row of results/step3/mapping.csv per job. Every listed
+# mapping must map and pass its functional testbench (make verify-step3).
+# Generic arrays: CGRA-ME's built-in HyCUBE (crossbar interconnect), unmodified, and ADRES where it
+# maps (spec §10 change 9). Specialized array: gru (cgra/archs/GruArch.cpp). Each II is the smallest
+# that mapped and passed; the next-lower II of each, and the configurations that do not map, are in
+# cgra/attempts.yaml (results/step3/attempts.md).
 timeout_s: 1800
 mapper_opts:
   ClusteredMapper: {seed: 10}
@@ -10,8 +13,6 @@ mapper_opts:
 kernels:
   gru_mac:    {src: cgra/kernels/gru_mac/gru_mac.c, tb: gru}
   gru_gate:   {src: cgra/kernels/gru_gate/gru_gate.c, tb: gru}
-  gru_gate_a: {src: cgra/kernels/gru_gate_a/gru_gate_a.c, tb: gru}
-  gru_gate_b: {src: cgra/kernels/gru_gate_b/gru_gate_b.c, tb: gru}
   gru_mac1:   {src: cgra/kernels/gru_mac1/gru_mac1.c, tb: gru}     # micro-kernel split
   gru_pre:    {src: cgra/kernels/gru_pre/gru_pre.c, tb: gru}
   gru_act:    {src: cgra/kernels/gru_act/gru_act.c, tb: gru}
@@ -19,8 +20,8 @@ kernels:
   gru_blend:  {src: cgra/kernels/gru_blend/gru_blend.c, tb: gru}
   # Specialized architecture: the same C with the custom-op markers lowered (cgra/lower_ops.py).
   gru_gate_x:   {src: cgra/kernels/gru_gate/gru_gate.c, custom_ops: true, tb: gru, case: gru_gate}
-  gru_gate_a_x: {src: cgra/kernels/gru_gate_a/gru_gate_a.c, custom_ops: true, tb: gru, case: gru_gate_a}
-  gru_gate_b_x: {src: cgra/kernels/gru_gate_b/gru_gate_b.c, custom_ops: true, tb: gru, case: gru_gate_b}
+  gru_gate_r_x: {src: cgra/kernels/gru_gate_r/gru_gate_r.c, custom_ops: true, tb: gru, case: gru_gate_r}
+  gru_gate_h_x: {src: cgra/kernels/gru_gate_h/gru_gate_h.c, custom_ops: true, tb: gru, case: gru_gate_h}
   gemv:       {pregen: benchmarks/microbench/matrixmultiply/pre-gen-graph_loop.dot}  # sum += A[i][k] * B[k][j]
   fir:        {pregen: benchmarks/microbench/conv3/pre-gen-graph_loop.dot}           # 3-tap FIR
   atax:       {src: eval/generic_kernels/atax/atax.c}                                # y[j] += A[i][j] * t
@@ -38,17 +39,35 @@ archs:
 schedules:
   hycube4: [gru_mac1 x3, gru_pre x3, gru_act x2, gru_rc, gru_act, gru_blend]
   hycube8: [gru_mac1 x3, gru_pre x3, gru_act x2, gru_rc, gru_act, gru_blend]
+  gru4:    [gru_mac, gru_gate_r_x, gru_gate_h_x]
 
+# ClusteredMapper's clustering (TMPack) does not support gru's heterogeneous PEs: cluster=false.
 jobs:
-  # Generic HyCUBE 4x4: the micro-kernel split (the whole MAC or gate does not map, docs/WRITEUP.md)
-  - {kernel: gru_mac1,  arch: hycube4, mapper: ClusteredMapper, ii: 2}
-  - {kernel: gru_pre,   arch: hycube4, mapper: ClusteredMapper, ii: 3}
+  # Generic HyCUBE 4x4: the micro-kernel split (the 3-accumulator MAC and the gate do not map whole)
+  - {kernel: gru_mac1,  arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_pre,   arch: hycube4, mapper: ClusteredMapper, ii: 2}
   - {kernel: gru_act,   arch: hycube4, mapper: ClusteredMapper, ii: 5}
-  - {kernel: gru_rc,    arch: hycube4, mapper: ClusteredMapper, ii: 3}
+  - {kernel: gru_rc,    arch: hycube4, mapper: ClusteredMapper, ii: 2}
   - {kernel: gru_blend, arch: hycube4, mapper: ClusteredMapper, ii: 3}
-  # Generic HyCUBE 8x8
-  - {kernel: gru_mac1,  arch: hycube8, mapper: ClusteredMapper, ii: 2}
-  - {kernel: gru_pre,   arch: hycube8, mapper: ClusteredMapper, ii: 2}
-  - {kernel: gru_act,   arch: hycube8, mapper: ClusteredMapper, ii: 3}
-  - {kernel: gru_rc,    arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  # Generic HyCUBE 8x8 (the 3-accumulator MAC maps here, at II 2: slower than three gru_mac1 runs at II 1)
+  - {kernel: gru_mac1,  arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_pre,   arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_act,   arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_rc,    arch: hycube8, mapper: ClusteredMapper, ii: 1}
   - {kernel: gru_blend, arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_mac,   arch: hycube8, mapper: ClusteredMapper, ii: 2}
+  # Specialized gru 4x4: 3-accumulator MAC on the MAC PEs; the gate in two kernels with act16/rsat16
+  - {kernel: gru_mac,      arch: gru4, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
+  - {kernel: gru_gate_r_x, arch: gru4, mapper: ClusteredMapper, ii: 3, mapper_opts: {cluster: "false"}}
+  - {kernel: gru_gate_h_x, arch: gru4, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
+  # Generic-kernel set (no functional testbench: CGRA-ME's bundled DFGs have no memory image)
+  - {kernel: gemv, arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: fir,  arch: hycube4, mapper: ClusteredMapper, ii: 2}
+  - {kernel: atax, arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gemv, arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: fir,  arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: atax, arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gemv, arch: adres4,  mapper: ClusteredMapper, ii: 2}
+  - {kernel: gemv, arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
+  - {kernel: fir,  arch: gru4, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
+  - {kernel: atax, arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}

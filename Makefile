@@ -1,14 +1,14 @@
 # world-model-cgra: DreamerV3 RSSM GRU step on a CGRA.
 # Run from the repo root. See docs/WRITEUP.md for what each step does.
 #   make setup          host venv + hardware container + CGRA-ME build (needs network once)
-#   On Lighthouse (no Docker): source scripts/lighthouse_env.sh first (venv/artifacts on scratch).
+#   Linux without Docker (Singularity/Apptainer): source scripts/cluster_env.sh first (see README).
 #   make verify-stepN   checks for step N (no network, no training)
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 submodules setup-python setup-hw setup-cgrame check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 submodules setup-python setup-hw setup-cgrame check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -75,8 +75,24 @@ _verify-step2:
 	tmp=$$(mktemp -d) && $(PY) workload/baseline_timing.py --runs 100 --out-dir "$$tmp" && rm -rf "$$tmp"
 	@echo "verify-step2: PASS"
 
+# ---- Step 3: CGRA kernels and mapping (CGRA-ME; needs the build from make setup-cgrame) ----
+verify-step3:
+	$(TIMEIT) results/step3/runtime.json verify-step3 -- $(MAKE) --no-print-directory _verify-step3
+
+_verify-step3:
+	$(PY) params/gen_params.py --check
+	$(PY) cgra/ops/gen_ops.py --check
+	$(PY) cgra/ops/gen_sched.py --check
+	$(HW) python3 cgra/native_check.py
+	$(HW) python3 tb/ops/check_ops.py
+	@# Every listed mapping is regenerated: it maps, its testbench passes, and mapping.csv and the
+	@# DFGs match the committed ones (map time ignored). About 15 min on 16 cores.
+	$(HW) python3 cgra/map.py --check
+	$(PY) eval/analytical_model.py
+	@echo "verify-step3: PASS"
+
 # ---- later steps: implemented by their own PRs ----
-verify-step3 verify-step4 verify-step5 verify-step6:
+verify-step4 verify-step5 verify-step6:
 	@echo "$@: not implemented yet"; exit 1
 
 reproduce-fast:

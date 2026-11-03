@@ -57,8 +57,6 @@ package gru_params_pkg;
   localparam int CGRA_SUM_BYTES = 1536;  // bytes of SUM
   localparam int CGRA_RC = 104448;  // CGRA byte address of RC
   localparam int CGRA_RC_BYTES = 128;  // bytes of RC
-  localparam int CGRA_U = 104960;  // CGRA byte address of U
-  localparam int CGRA_U_BYTES = 128;  // bytes of U
   localparam int CGRA_SCR = 106496;  // CGRA byte address of SCR
   localparam int CGRA_SCR_BYTES = 2048;  // bytes of SCR
   localparam int CGRA_SUM_STRIDE = 512;  // bytes between the three running-sum arrays

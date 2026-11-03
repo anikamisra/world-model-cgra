@@ -54,8 +54,6 @@
 #define GRU_CGRA_SUM_BYTES 1536  // bytes of SUM
 #define GRU_CGRA_RC 104448  // CGRA byte address of RC
 #define GRU_CGRA_RC_BYTES 128  // bytes of RC
-#define GRU_CGRA_U 104960  // CGRA byte address of U
-#define GRU_CGRA_U_BYTES 128  // bytes of U
 #define GRU_CGRA_SCR 106496  // CGRA byte address of SCR
 #define GRU_CGRA_SCR_BYTES 2048  // bytes of SCR
 #define GRU_CGRA_SUM_STRIDE 512  // bytes between the three running-sum arrays

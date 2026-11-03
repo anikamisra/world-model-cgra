@@ -5,7 +5,7 @@
 //        native_test kernel NAME IMAGE OUT_IMAGE [ARGS...]  (one kernel once on a memory image;
 //                                                   the expected memory for tb/cgra_kernel/run_tb.py)
 //   VARIANT  full:  gru_mac, gru_gate
-//            split: gru_mac, gru_gate_a, gru_gate_b
+//            split: gru_mac, gru_gate_r, gru_gate_h
 //            micro: gru_mac1 x3, gru_pre x3, gru_act x3, gru_rc, gru_blend (generic arrays)
 //   IMAGE  the initial CGRA byte address space (GRU_CGRA_MEM_BYTES bytes): W, b, h0, tanh table
 //   STEPS  number of steps T
@@ -24,8 +24,8 @@ unsigned char wmcgra_mem[GRU_CGRA_MEM_BYTES];
 
 #include "gru_mac/gru_mac.c"
 #include "gru_gate/gru_gate.c"
-#include "gru_gate_a/gru_gate_a.c"
-#include "gru_gate_b/gru_gate_b.c"
+#include "gru_gate_r/gru_gate_r.c"
+#include "gru_gate_h/gru_gate_h.c"
 #include "gru_mac1/gru_mac1.c"
 #include "gru_pre/gru_pre.c"
 #include "gru_act/gru_act.c"
@@ -64,8 +64,8 @@ static int run_one(const char *name, const char *in, const char *out, int nargs,
   else if (strcmp(name, "gru_rc") == 0) gru_rc(GRU_GATE_ITERS);
   else if (strcmp(name, "gru_blend") == 0) gru_blend(GRU_GATE_ITERS);
   else if (strcmp(name, "gru_gate") == 0) gru_gate(GRU_GATE_ITERS);
-  else if (strcmp(name, "gru_gate_a") == 0) gru_gate_a(GRU_GATE_ITERS);
-  else if (strcmp(name, "gru_gate_b") == 0) gru_gate_b(GRU_GATE_ITERS);
+  else if (strcmp(name, "gru_gate_r") == 0) gru_gate_r(GRU_GATE_ITERS);
+  else if (strcmp(name, "gru_gate_h") == 0) gru_gate_h(GRU_GATE_ITERS);
   else { fprintf(stderr, "unknown kernel %s\n", name); return 2; }
   FILE *f = fopen(out, "wb");
   if (!f || fwrite(wmcgra_mem, 1, sizeof wmcgra_mem, f) != sizeof wmcgra_mem) return 2;
@@ -90,8 +90,8 @@ int main(int argc, char **argv) {
     } else {
       gru_mac(GRU_MAC_ITERS);
       if (split) {
-        gru_gate_a(GRU_GATE_ITERS);
-        gru_gate_b(GRU_GATE_ITERS);
+        gru_gate_r(GRU_GATE_ITERS);
+        gru_gate_h(GRU_GATE_ITERS);
       } else {
         gru_gate(GRU_GATE_ITERS);
       }

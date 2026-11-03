@@ -81,6 +81,13 @@ def main():
         step_kernel_cycles=full, step_total_cycles=full + BLOCKS * cfg_cyc,
         rollout_kernel_cycles=roll_kernel, rollout_total_cycles=roll_kernel + BLOCKS * roll_cfg,
         size12m_block_kernel_cycles=k12)
+  # Relative to the first schedule's array (the generic 4x4): ratio of its cycles to each array's.
+  ref = next(iter(result.values()))
+  for r in result.values():
+    r['speedup_vs_' + next(iter(result))] = dict(
+        step_kernel=round(ref['step_kernel_cycles'] / r['step_kernel_cycles'], 2),
+        step_total=round(ref['step_total_cycles'] / r['step_total_cycles'], 2),
+        size12m_block_kernel=round(ref['size12m_block_kernel_cycles'] / r['size12m_block_kernel_cycles'], 2))
   OUT.mkdir(parents=True, exist_ok=True)
   (OUT / 'analytical.json').write_text(json.dumps(dict(stream_words_per_cycle=STREAM_WORDS_PER_CYCLE,
                                                        arrays=result), indent=2) + '\n')
@@ -96,6 +103,12 @@ def main():
               f"{r['block_kernel_cycles']} | {r['block_measured_cycles'] or '-'} | {r['block_config_cycles']} | "
               f"{r['step_kernel_cycles']} | {r['step_total_cycles']} | {r['rollout_total_cycles']} | "
               f"{r['size12m_block_kernel_cycles']} |")
+  first = next(iter(result))
+  md += ['', f'Speedup over {first} (its cycles / the array\'s cycles):', '',
+         '| Array | Full step: kernel | Full step: with config | size12m block: kernel |', '| --- | --- | --- | --- |']
+  for arch, r in result.items():
+    sp = r['speedup_vs_' + first]
+    md.append(f"| {arch} | {sp['step_kernel']:.2f}x | {sp['step_total']:.2f}x | {sp['size12m_block_kernel']:.2f}x |")
   md += ['', f'size12m: B = 256, same kernels and II; W (384 KB per block) streamed at {STREAM_WORDS_PER_CYCLE:g} word '
          'per cycle per MAC run, so a MAC iteration costs max(II, W words per iteration / bandwidth).', '']
   (OUT / 'analytical.md').write_text('\n'.join(md))

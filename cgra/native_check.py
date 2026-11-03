@@ -3,7 +3,7 @@ container (clang 14, numpy):  scripts/hw.sh python3 cgra/native_check.py
 
 cgra/kernels/native_test.c is the same C as the CGRA-ME kernels (cgra/kernels/*/*.c), compiled with clang for the host. For every committed vector file and every one of the
 8 blocks it runs every step of a closed loop with h kept in memory (never rewritten), in each
-kernel variant (full: gru_mac + gru_gate; split: gru_mac + gru_gate_a + gru_gate_b; micro: the
+kernel variant (full: gru_mac + gru_gate; split: gru_mac + gru_gate_r + gru_gate_h; micro: the
 micro-kernel sequence of the generic arrays, native_test.c micro_step), and compares h after each step with
 golden.fixed bit for bit:
   directed files: their own x (golden.fixed.rollout_fx with x_given);
@@ -109,7 +109,7 @@ def main():
         f'`{build_cmd}` ({clang}), run on every committed vector file, every block, every step of the closed '
         'loop (h kept in memory), and compared with `golden.fixed` bit for bit.', '',
         '| Gate variant | Kernels per step | Files | Block-steps checked | Mismatches |', '| --- | --- | --- | --- | --- |']
-  names = {'full': 'gru_mac, gru_gate', 'split': 'gru_mac, gru_gate_a, gru_gate_b',
+  names = {'full': 'gru_mac, gru_gate', 'split': 'gru_mac, gru_gate_r, gru_gate_h',
            'micro': 'gru_mac1 x3, gru_pre x3, gru_act x3, gru_rc, gru_blend'}
   md += [f"| {v} | {names[v]} | {totals[v]['files']} | {totals[v]['block_steps']} | {totals[v]['mismatched']} |"
          for v in VARIANTS]

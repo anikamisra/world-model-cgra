@@ -1,9 +1,14 @@
 """Map the Step 3 kernels with CGRA-ME and write results/step3/mapping.{csv,md} (spec §6 Step 3).
 
 Runs inside the wmcgra-hw container:
-  scripts/hw.sh python3 cgra/map.py [--only REGEX] [--workers N] [--no-tb]
+  scripts/hw.sh python3 cgra/map.py [--jobs-file F] [--only REGEX] [--workers N] [--no-tb] [--check]
 
-The job list is cgra/mappings.yaml: one row of mapping.csv per kernel x architecture x mapper x II.
+The job list is cgra/mappings.yaml: one row of mapping.csv per kernel x architecture x mapper x II;
+every listed mapping must succeed and pass its testbench. cgra/attempts.yaml (`base:` mappings.yaml,
+`out: attempts`) lists configurations that were tried and are reported but not required to map
+(lower IIs, ADRES, ILP mappers, the unsplit gate) -> results/step3/attempts.{csv,md}.
+--check regenerates every job and compares with the committed CSV and DFGs, ignoring map time
+(make verify-step3); it writes nothing.
 For each job:
   1. the kernel's DFG: our C kernels go through CGRA-ME's C->DFG flow with the InstCombine-free
      pipeline (results/step0/cgrame_capabilities.md §2); `custom_ops` kernels (specialized
@@ -20,6 +25,7 @@ Work directories: $CGRAME_WORK (default /artifacts/work/step3/<job>).
 """
 import argparse
 import csv
+import io
 import json
 import os
 import re
@@ -189,45 +195,100 @@ def run_job(job, specs):
   return row
 
 
+def load_specs(path):
+  """A jobs file; one with `base:` takes timeout_s, mapper_opts, kernels and archs from that file."""
+  specs = yaml.safe_load(Path(path).read_text())
+  if 'base' in specs:
+    base = yaml.safe_load((REPO / specs['base']).read_text())
+    for k in ('timeout_s', 'mapper_opts', 'kernels', 'archs'):
+      specs.setdefault(k, base[k])
+  return specs
+
+
+def as_csv_rows(rows):
+  """Rows as csv.DictReader returns them (strings), for comparing with a committed CSV."""
+  buf = io.StringIO()
+  w = csv.DictWriter(buf, fieldnames=CSV_FIELDS, extrasaction='ignore')
+  w.writeheader()
+  w.writerows(rows)
+  return list(csv.DictReader(io.StringIO(buf.getvalue())))
+
+
+def check_against(rows, committed_csv):
+  """Differences between regenerated rows and the committed CSV, ignoring map_time_s."""
+  old = list(csv.DictReader(open(committed_csv)))
+  new = as_csv_rows(rows)
+  key = lambda r: (r['kernel'], r['arch_opts'], r['mapper'], r['ii'])  # noqa: E731
+  diffs = []
+  if [key(r) for r in old] != [key(r) for r in new]:
+    diffs.append(f'job list differs: committed {[key(r) for r in old]} vs regenerated {[key(r) for r in new]}')
+  for a, b in zip(old, new):
+    if b['status'].startswith('skipped'):  # ILP row without a Gurobi license (spec §10 change 5)
+      print(f'NOTE {"/".join(key(a))}: not verified ({b["status"]})')
+      continue
+    for f in CSV_FIELDS:
+      if f != 'map_time_s' and a.get(f) != b.get(f):
+        diffs.append(f'{"/".join(key(a))}: {f} committed {a.get(f)!r}, regenerated {b.get(f)!r}')
+  return diffs
+
+
 def main():
   ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   ap.add_argument('--jobs-file', default=str(REPO / 'cgra' / 'mappings.yaml'))
   ap.add_argument('--only', default='', help='regex over kernel__arch__mapper__iiN; partial runs do not write results')
   ap.add_argument('--workers', type=int, default=os.cpu_count())
   ap.add_argument('--no-tb', action='store_true', help='skip the functional testbenches')
+  ap.add_argument('--check', action='store_true',
+                  help='regenerate every job and compare with the committed results (map time ignored); writes nothing')
   args = ap.parse_args()
-  specs = yaml.safe_load(Path(args.jobs_file).read_text())
+  specs = load_specs(args.jobs_file)
   specs['_run_tb'] = not args.no_tb
+  specs['_jobs_file'] = os.path.relpath(Path(args.jobs_file).resolve(), REPO)
+  out_name = specs.get('out', 'mapping')
+  require_success = specs.get('require_success', True)
   jobs = [j for j in specs['jobs']
           if re.search(args.only, f"{j['kernel']}__{j['arch']}__{j['mapper']}__ii{j['ii']}")]
   (OUT / 'dfg').mkdir(parents=True, exist_ok=True)
+  diffs = []
   for kname in sorted({j['kernel'] for j in jobs}):
     dest = WORK / 'dfg' / kname / 'graph_loop.dot'
     make_dfg(kname, specs['kernels'][kname], dest)
-    shutil.copy(dest, OUT / 'dfg' / f'{kname}.dot')
+    committed = OUT / 'dfg' / f'{kname}.dot'
+    if args.check:
+      if not committed.is_file() or committed.read_bytes() != dest.read_bytes():
+        diffs.append(f'DFG {kname}: regenerated graph differs from results/step3/dfg/{kname}.dot')
+    else:
+      shutil.copy(dest, committed)
   with ProcessPoolExecutor(max_workers=max(1, args.workers)) as ex:
     rows = list(ex.map(run_job, jobs, [specs] * len(jobs)))
   for r in rows:
     print(json.dumps(r), flush=True)
+  ok = all(r['status'] == 'mapped' or r['status'].startswith('skipped') for r in rows) and \
+      all(r['testbench'] in ('PASS', '-') for r in rows)
   if args.only:
-    print('partial run (--only): results/step3/mapping.csv not written')
-    return 0 if all(r['status'] == 'mapped' for r in rows) else 1
-  with open(OUT / 'mapping.csv', 'w', newline='') as f:
+    print(f'partial run (--only): results/step3/{out_name}.csv not written')
+    return 0 if ok or not require_success else 1
+  if args.check:
+    diffs += check_against(rows, OUT / f'{out_name}.csv')
+    for d in diffs:
+      print('DIFF', d)
+    print(f'map.py --check: {len(rows)} jobs, {len(diffs)} differences from results/step3/{out_name}.csv'
+          + ('' if ok or not require_success else '; some listed mappings failed'))
+    return 0 if not diffs and (ok or not require_success) else 1
+  with open(OUT / f'{out_name}.csv', 'w', newline='') as f:
     w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
     w.writeheader()
     w.writerows(rows)
-  write_md(rows, specs)
-  ok = all(r['status'] == 'mapped' or r['status'].startswith('skipped') for r in rows) and \
-      all(r['testbench'] in ('PASS', '-') for r in rows)
-  return 0 if ok else 1
+  write_md(rows, specs, out_name)
+  return 0 if ok or not require_success else 1
 
 
-def write_md(rows, specs):
-  md = ['# CGRA-ME mappings (Step 3)', '',
-        'Machine-written by `cgra/map.py` from `cgra/mappings.yaml` (CGRA-ME 2.0.1 with `cgra/cgra-me.patch`). '
+def write_md(rows, specs, out_name):
+  md = [f"# {specs.get('title', 'CGRA-ME mappings (Step 3)')}", '',
+        f"Machine-written by `cgra/map.py` from `{specs['_jobs_file']}` (CGRA-ME 2.0.1 with `cgra/cgra-me.patch`). "
         'Utilization counts every context of the MRRG: ALU = PE function units, mem = memory-port units, '
-        'routing = routing nodes. `kernel_cycles`: measured in the functional testbench from enable to the '
-        'last real store.', '',
+        'routing = routing nodes. Kernel cycles: measured in the functional testbench, array cycles from '
+        'release to the first drain-marker store, minus II.', '',
         '| Kernel | Architecture | Mapper | II | Status | Ops / consts / mem ops | ALU util | Mem util | Routing util | Bitstream bits | Map time (s) | Testbench | Kernel cycles |',
         '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
   for r in rows:
@@ -237,7 +298,7 @@ def write_md(rows, specs):
               f"{pct(r.get('mem_util'))} | {pct(r.get('routing_util'))} | {r.get('bitstream_bits', '')} | "
               f"{r.get('map_time_s', '')} | {r['testbench']} | {r.get('kernel_cycles', '')} |")
   md.append('')
-  (OUT / 'mapping.md').write_text('\n'.join(md))
+  (OUT / f'{out_name}.md').write_text('\n'.join(md))
 
 
 if __name__ == '__main__':

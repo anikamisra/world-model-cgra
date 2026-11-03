@@ -12,7 +12,18 @@ export WMCGRA_GRB_LICENSE="${GRB_LICENSE_FILE:-$HOME/gurobi.lic}"
 WMCGRA_HW_IMAGE="wmcgra-hw:$(cat "$WMCGRA_REPO"/docker/Dockerfile "$WMCGRA_REPO"/docker/requirements-hw.txt \
   "$WMCGRA_REPO"/docker/entrypoint.sh | cksum | cut -d' ' -f1)"
 export WMCGRA_HW_IMAGE
-export WMCGRA_VENV="$WMCGRA_REPO/.venv"
+# How scripts/hw.sh runs that image: docker (Mac, workstations) or singularity (HPC clusters
+# without Docker, e.g. Lighthouse; the image is built from the same docker/Dockerfile).
+# Default: docker if its CLI exists, else singularity/apptainer if one exists.
+if [ -z "${WMCGRA_HW_RUNNER:-}" ]; then
+  if command -v docker >/dev/null 2>&1; then WMCGRA_HW_RUNNER=docker
+  elif command -v singularity >/dev/null 2>&1 || command -v apptainer >/dev/null 2>&1; then WMCGRA_HW_RUNNER=singularity
+  else WMCGRA_HW_RUNNER=docker; fi
+fi
+export WMCGRA_HW_RUNNER
+# Singularity image file for the same tag (SIF built from docker/Dockerfile; scripts/setup_hw.sh).
+export WMCGRA_HW_SIF="${WMCGRA_HW_SIF:-$WMCGRA_ARTIFACTS/images/${WMCGRA_HW_IMAGE/:/-}.sif}"
+export WMCGRA_VENV="${WMCGRA_VENV:-$WMCGRA_REPO/.venv}"
 export PYTHONPATH="$WMCGRA_REPO:$WMCGRA_REPO/third_party/dreamerv3${PYTHONPATH:+:$PYTHONPATH}"
 
 # Run `docker buildx` even when the CLI plugin is not registered in ~/.docker/config.json

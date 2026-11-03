@@ -38,14 +38,17 @@ def rms_norm(x, scale):
 
 
 def linear(x, kernel, bias):
-  return (np.asarray(x, F32) @ np.asarray(kernel, F32) + np.asarray(bias, F32)).astype(F32)
+  return (float_ref.matvec_f32(x, kernel) + np.asarray(bias, F32)).astype(F32)
 
 
 def block_linear(x, kernel, bias):
   """embodied.jax.nets.BlockLinear: einsum('...ki,kio->...ko') over blocks, then flat bias."""
   G, I, O = kernel.shape
   xb = np.asarray(x, F32).reshape(x.shape[:-1] + (G, I))
-  y = np.einsum('...ki,kio->...ko', xb, np.asarray(kernel, F32)).astype(F32)
+  kernel = np.asarray(kernel, F32)
+  y = np.zeros(x.shape[:-1] + (G, O), F32)
+  for i in range(I):  # fixed accumulation order, as in float_ref.matvec_f32
+    y += xb[..., :, i, None] * kernel[:, i, :]
   return (y.reshape(x.shape[:-1] + (G * O,)) + np.asarray(bias, F32)).astype(F32)
 
 

@@ -33,12 +33,21 @@ need() {  # name version-command [required=1]
 echo "== host: $(uname -s) $host_arch"
 need git "git --version"
 need uv "uv --version"
-need docker "docker --version"
 need gh "gh --version" 0
-if docker info >/dev/null 2>&1; then
-  report OK "docker engine" "$(docker info --format '{{.ServerVersion}} {{.OSType}}/{{.Architecture}}')" ""
+report INFO "hw runner" "$WMCGRA_HW_RUNNER" ""
+if [ "$WMCGRA_HW_RUNNER" = docker ]; then
+  need docker "docker --version"
+  if docker info >/dev/null 2>&1; then
+    report OK "docker engine" "$(docker info --format '{{.ServerVersion}} {{.OSType}}/{{.Architecture}}')" ""
+  else
+    report MISSING "docker engine" "not running (macOS: colima start)" "-"; fail=1
+  fi
 else
-  report MISSING "docker engine" "not running (macOS: colima start)" "-"; fail=1
+  sing=$(command -v singularity || command -v apptainer || echo singularity)
+  need "$(basename "$sing")" "$sing --version"
+fi
+if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
+  report INFO "nvidia gpu" "$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader | head -1) (x$(nvidia-smi -L | wc -l))" ""
 fi
 if [ -x "$WMCGRA_VENV/bin/python" ]; then
   report OK "venv python" "$("$WMCGRA_VENV/bin/python" --version 2>&1)" \
@@ -68,10 +77,18 @@ fi
   || { report MISSING "CGRA-ME source" "set CGRA_ME_ROOT (now $CGRA_ME_ROOT)" "-"; fail=1; }
 
 echo "== container: $WMCGRA_HW_IMAGE"
-if docker image inspect "$WMCGRA_HW_IMAGE" >/dev/null 2>&1; then
+image_ok=0
+if [ "$WMCGRA_HW_RUNNER" = docker ] && docker image inspect "$WMCGRA_HW_IMAGE" >/dev/null 2>&1; then
   size_mb=$(( $(docker image inspect "$WMCGRA_HW_IMAGE" --format '{{.Size}}') / 1000000 ))
   report OK "hw image" "$WMCGRA_HW_IMAGE (${size_mb} MB)" \
     "$(docker image inspect "$WMCGRA_HW_IMAGE" --format '{{.Os}}/{{.Architecture}}')"
+  image_ok=1
+elif [ "$WMCGRA_HW_RUNNER" = singularity ] && [ -f "$WMCGRA_HW_SIF" ]; then
+  size_mb=$(( $(stat -c %s "$WMCGRA_HW_SIF") / 1000000 ))
+  report OK "hw image" "$(basename "$WMCGRA_HW_SIF") (${size_mb} MB, SIF)" "linux/$host_arch"
+  image_ok=1
+fi
+if [ $image_ok = 1 ]; then
   "$WMCGRA_REPO/scripts/hw.sh" bash -s <<'EOF_IN' || fail=1
 fail=0
 arch=$(uname -m)

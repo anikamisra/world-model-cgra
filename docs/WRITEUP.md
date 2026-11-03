@@ -5,7 +5,7 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 - **Overview:** to be completed in Step 6.
 - Step 0: Environment, scaffolding, toolchain proof
 - Step 1: Golden model and numerics
-- Step 2: Workload, vectors, accuracy report, baselines (pending)
+- Step 2: Workload, vectors, accuracy report, baselines
 - Step 3: CGRA kernels and mapping (pending)
 - Step 4: RTL integration (pending)
 - Step 5: Verification and evaluation (pending)
@@ -19,12 +19,12 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 Before writing project code, Step 0 proves that every tool the project needs runs on this machine. It covers DreamerV3 training on CPU, CGRA-ME turning a C loop into a mapped CGRA configuration, and the CGRA-ME-generated Verilog simulating correctly. It also records what CGRA-ME can and cannot do for our kernel (`results/step0/cgrame_capabilities.md`), which shapes Steps 3–4.
 
 ### Environment design
-The project runs on macOS (Apple Silicon) and Linux, in two layers:
+The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2 it runs on the UMich ARC Lighthouse server (Linux x86_64, H100 GPUs, no Docker; spec §10 change 7), where Steps 0–1 were re-verified:
 
 | Layer | Contents | Set up by |
 | --- | --- | --- |
-| Host, native | Python 3.11 `.venv`: DreamerV3 @ e01491f with CPU JAX 0.4.33, dm_control/mujoco, torch (MPS on a Mac), golden model, workload scripts | `scripts/setup_python.sh` from `requirements.lock` |
-| `wmcgra-hw` Docker image (linux/arm64 on the Mac) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_docker.sh`, `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
+| Host, native | Python 3.11 venv (`$WMCGRA_VENV`, default `.venv`): DreamerV3 @ e01491f with JAX 0.4.33 (plus its CUDA 12 plugin on GPU servers, `requirements-cuda.lock`), dm_control/mujoco, torch, golden model, workload scripts | `scripts/setup_python.sh` from `requirements.lock` |
+| `wmcgra-hw` image (host-native architecture) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_hw.sh` (a Docker image, or on Lighthouse a Singularity SIF built by rootless podman from the same `docker/Dockerfile`), `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
 
 - **CGRA-ME source:** read-only at `$CGRA_ME_ROOT`, which defaults to `../cgra-me-release-v2.0.1`. It is copied into `$WMCGRA_ARTIFACTS/cgra-me-<arch>` (default `~/world-model-cgra-artifacts`), patched there with `cgra/cgra-me.patch`, and built there.
 - **What the patch does:**
@@ -39,7 +39,7 @@ The project runs on macOS (Apple Silicon) and Linux, in two layers:
 | `requirements.in`, `requirements.lock` | Host Python pins (universal lock for macOS and Linux) |
 | `third_party/dreamerv3` | DreamerV3 submodule pinned to e01491f (never edited) |
 | `docker/Dockerfile`, `docker/requirements-hw.txt`, `docker/entrypoint.sh` | Hardware-toolchain image |
-| `scripts/env.sh`, `hw.sh`, `setup_python.sh`, `setup_docker.sh`, `setup_cgrame.sh`, `check_env.sh` | Setup and environment checks |
+| `scripts/env.sh`, `hw.sh`, `setup_python.sh`, `setup_hw.sh` (was `setup_docker.sh`), `setup_cgrame.sh`, `check_env.sh` | Setup and environment checks |
 | `scripts/dreamer_smoke.py`, `scripts/timeit.py` | DreamerV3 smoke run; wall-time recorder for `make` targets |
 | `workload/run_dreamer.py` | DreamerV3 launcher with two portability shims (below) |
 | `cgra/cgra-me.patch` | Changes applied to the CGRA-ME copy |
@@ -55,7 +55,7 @@ The project runs on macOS (Apple Silicon) and Linux, in two layers:
   2. a checkpoint is written;
   3. `metrics.jsonl` contains training losses and episode scores.
 - `workload/run_dreamer.py` applies two shims by monkeypatching, without editing `third_party/`:
-  - It sets `MUJOCO_GL=disable`. Otherwise DreamerV3 picks EGL, which macOS doesn't have.
+  - It sets `MUJOCO_GL=disable`. Otherwise DreamerV3 picks EGL, which macOS doesn't have (and Linux would need a GPU/EGL stack for).
   - For proprioceptive-only configs, it returns a blank frame for the logging-only `log/image` key instead of rendering. Agents drop `log/*` keys, so the model never sees it.
 
 **CGRA-ME smoke run** (`tb/cgrame_smoke/run_smoke.py`, inside the container):
@@ -100,10 +100,13 @@ Bitstream lengths, latencies and mapping times are in `results/step0/cgrame_smok
 git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
 # macOS: brew install uv colima docker docker-buildx
 #        colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w
+# Lighthouse (no Docker): uv in ~/.local/bin; then, on a compute node
+#   (salloc --account=ramanvr --partition=ramanvr --gpus=1 --cpus-per-task=16 --mem=64G ...):
+#        source scripts/lighthouse_env.sh     # venv, artifacts and caches on scratch
 make setup          # venv, wmcgra-hw image, CGRA-ME build
 make verify-step0
 ```
-Expected output ends with `verify-step0: PASS`. Wall times of both targets, measured in a fresh clone on the M5, are in `results/step0/runtime.json`. In that run the `wmcgra-hw` image already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`.
+Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a Lighthouse compute node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
 
 ### Pass criteria
 - `check_env.sh` passes, on the host and in the container.
@@ -216,3 +219,136 @@ Expected output ends with `verify-step1: PASS`. Wall time is recorded in `result
 None in the kernel or the numerics. Two definitions the spec leaves open:
 - **Float → fixed quantization** uses the same round-half-up rule as every other narrowing, `sat(floor(x·2^frac + 0.5))`, computed in float64.
 - **Folding the −1** into the update bias happens in float64, before quantizing.
+
+---
+
+## Step 2: Workload, vectors, accuracy report, baselines
+
+### What and why
+Step 2 trains DreamerV3 on the target workload and records what the GRU step actually sees: real inputs, states and weights from the trained model. These vectors confirm that the frozen fixed-point formats fit real data (range summary). They show the fixed-point kernel meets the accuracy targets of spec §3.1 (accuracy report). They also give every later step committed test data that needs no checkpoint. Step 2 also times the same step on a general-purpose CPU and GPU, the reference the CGRA results are compared with in Step 5.
+
+The project moved to the UMich ARC Lighthouse GPU server in this step (spec §10 change 7). Training and the GPU baseline run on an H100; Steps 0–1 were re-verified there (see Step 0).
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `workload/train.sh` | DreamerV3 `--configs dmc_proprio` (size1m, walker-walk, seed 0) with a capped `run.steps`, on `cpu` or `cuda` |
+| `scripts/lighthouse_train.sbatch` | The training job on one Lighthouse H100 (1.1M steps, bfloat16) |
+| `workload/trial_summary.py` | Short training trials → `results/step2/train_trial.{json,md}` (picks the training dtype) |
+| `workload/export_params.py` | Checkpoint → `params/size1m_core_params.npz` (every `_core` parameter, with the checkpoint SHA256) |
+| `workload/dump_vectors.py` | Checkpoint + replay → `vectors/size1m/{imagine,observe}/*.npz` (spec §3.3) |
+| `workload/directed_vectors.py` | Crafted edge cases → `vectors/size1m/directed/*.npz` |
+| `workload/range_summary.py` | Value ranges vs the §3.1 format triggers → `results/step2/range_summary.{json,md}` |
+| `workload/accuracy_report.py` | Reproduction checks and fixed-vs-float errors → `results/step2/accuracy.{json,md}` |
+| `workload/accuracy_ablation.py` | Closed-loop error by quantization, and the spec's fallbacks → `results/step2/accuracy_ablation.{json,md}` |
+| `workload/baseline_timing.py` | CPU and GPU timing of the block step and the full `_core` → `results/step2/baseline.{json,md}` |
+| `workload/train_curve.py` | Training-episode returns → `results/step2/train_curve.{csv,png,md}` |
+| `workload/manifest.py`, `vectors/MANIFEST.md` | SHA256 of every committed vector file and of the params, counts, seeds, source checkpoint; `check` mode for `verify-step2` |
+| `workload/generate_step2.sh` | Regenerates every output above from a trained logdir |
+| `workload/vectorlib.py` | Shared helpers for the vector set |
+| `requirements-cuda.{in,lock}`, `scripts/lighthouse_env.sh`, `scripts/setup_hw.sh` | GPU JAX and the Lighthouse environment (see Step 0) |
+
+### How it works
+**Training.**
+- DreamerV3 runs unchanged (`workload/run_dreamer.py` shims only), with `--configs dmc_proprio --seed 0`.
+- Two 20k-step trials on one H100 picked the compute dtype, as spec §4 asks. The full run used the faster one.
+- DreamerV3 checkpoints every 900 s (with the replay buffer), and only then; the vectors and parameters come from the last checkpoint, whose step is recorded.
+
+**Vector dump** (`dump_vectors.py`), all in float32 on the CPU:
+- DreamerV3's own `Agent` is built from the run's config and loaded from the checkpoint.
+- Two wrappers record values without changing them: `RSSM._core` (inputs `deter`, `stoch`, `action`, output) and the `dyngru` `BlockLinear` (input x, output = the gate pre-activations).
+- Five episodes, chosen at random (seed 0) from the replay chunks, are replayed from their first step through the encoder and `RSSM.observe` one step at a time, exactly as acting does. Two random steps per episode become `observe` files (T = 1).
+- Four random posterior states per episode start 15-step imagination rollouts with the trained policy (`RSSM.imagine`, the body of the training-time scan): `imagine` files (T = 15).
+- Every file carries its own W and b (spec §3.3) plus `preset`, `commit`, `task`, `seed`, `checkpoint_sha256`.
+
+**Directed vectors** (`directed_vectors.py`): saturated pre-activations (±16), update gate near 0 and near 1, all-zero h, extreme representable values, x = −16, and a 15-step random walk. They carry their own W, b, x and h and need no host model.
+
+**Checks.**
+- The range summary takes the largest magnitudes of x, W, b (with the −1 folded) and of every running accumulator partial sum (bias first, then each product), in float64 and in exact integers.
+- The accuracy report checks (a) that `golden.float_ref` reproduces the dumped `pre` and `h_out` and `golden.host.host_f32` reproduces the dumped x; and (b) the fixed-point error. One-step error uses every dumped step. The closed loop runs `golden.fixed.rollout_fx` from `h_in[0]` with stoch and action teacher-forced (spec §3.2).
+
+**Baselines** (`baseline_timing.py`): JAX jit in float32 with matmul precision `highest` (no TF32), on the host CPU and the H100. `block` is one GRU block step; `core` is DreamerV3's own `RSSM._core` (host part plus 8 blocks) loaded with the trained parameters. Batch 1 is acting; batch 1,024 is one imagination step over all replayed starts. Each case reports the median of 200 timed calls after 20 warm-up calls.
+
+### Results
+**Training** (`results/step2/train_trial.md`, `results/step2/train_curve.md`, plot `results/step2/train_curve.png`):
+
+| Quantity | Value | Source |
+| --- | --- | --- |
+| Trial throughput on one H100, float32 / bfloat16 | 50.0 / 52.26 env steps/s (bfloat16 chosen) | `train_trial.md` |
+| Training episodes in the run | 1088 | `train_curve.md` |
+| Checkpoint env step (params and vectors) | 1,083,520 | `train_curve.md`, `vectors/MANIFEST.md` |
+| Mean training-episode return, first 10 / last 10 episodes | 36.7 / 969.1 | `train_curve.md` |
+
+**Vector set** (`vectors/MANIFEST.md`): 20 `imagine` files (300 steps), 10 `observe` files (10 steps) and 8 `directed` files (22 steps), 16,001,124 bytes in total against the 25 MB budget. Every real file comes from checkpoint `257f228b…`.
+
+**Range summary** (`results/step2/range_summary.md`, real data: 310 steps × 8 blocks). No §3.1 trigger fires:
+
+| Quantity | Max magnitude | Trigger |
+| --- | --- | --- |
+| x | 9.6635 | ≥ 16 |
+| W | 2.5714 | ≥ 4 |
+| b, −1 folded | 1.1213 | ≥ 4 |
+| Accumulator partial sum | 20.2677 | ≥ 128 |
+| Gate pre-activation (reported) | 21.2079 | none; Q4.11 saturates it at 16 |
+
+**Accuracy** (`results/step2/accuracy.md`). All checks pass:
+
+| Check | Measured | Target |
+| --- | --- | --- |
+| (a) `float_ref` reproduces `pre` / `h_out` | 2.86e-06 / 1.79e-07 | ≤ 1e-5 |
+| (a) `host_f32` reproduces x | 3.81e-06 | ≤ 1e-5 |
+| (b) one step, 310 steps | 0.00102 (2^-9.93) | ≤ 2⁻⁹ |
+| (b) 15-step closed loop, median of 20 rollouts | 0.00657 | ≤ 2⁻⁶ |
+| (b) 15-step closed loop, worst rollout | 0.0236 (2^-5.41) | ≤ 2⁻⁵ |
+| (b) 15-step closed loop, 90th percentile; rollouts above 2⁻⁶ | 0.0136; 2 of 20 | reported |
+
+**Closed-loop target (spec §10 change 8).** With the original target (every rollout ≤ 2⁻⁶), 2 of 20 rollouts fail. The ablation (`results/step2/accuracy_ablation.md`) adds the §3.1 quantizations one at a time:
+- Storing h in Q0.15 alone gives a worst rollout of 0.0013.
+- Quantizing only the weights to Q2.13 already gives 0.0155.
+- The spec kernel (rung F5, equal to `golden.fixed` bit for bit) gives 0.0236.
+
+Neither spec fallback helps. 256 tanh segments gives a worst rollout of 0.0328, and Q1.14 weights are ruled out because max |W| = 2.5714. 24-bit Q2.21 weights still give 0.0169. The medians grow smoothly with each quantization (0.0003 → 0.0066), while the worst case jumps around between rungs. A few rollouts amplify any small perturbation over 15 steps. The approved target therefore bounds the median by 2⁻⁶ and every rollout by 2⁻⁵.
+
+**Determinism fix.** The first closed-loop numbers changed with the OpenBLAS thread count on the same machine. `golden/host.py` and `golden/float_ref.py` now accumulate their float32 matrix products in a fixed order (spec §3.2), and Step 1 still passes (`results/step1/numerics.md`). The results above come from a Xeon Platinum 8468 compute node. With the fix, rerunning `workload/accuracy_report.py` on the login node (Xeon E5-2680 v3, AVX2 only) gives an identical `accuracy.json` apart from the machine name. A different CPU or NumPy build could still round `exp` or `tanh` differently, and a 15-step rollout would amplify that.
+
+**Baselines** (`results/step2/baseline.md`, JAX 0.4.33 jit, float32, median of 200 calls):
+
+| Platform | Kernel | Batch 1, µs per call | Batch 1,024, µs per call | Batch 1,024, µs per sample |
+| --- | --- | --- | --- | --- |
+| Xeon Platinum 8468 (16 CPUs) | block step | 9.6 | 117.5 | 0.115 |
+| Xeon Platinum 8468 (16 CPUs) | full `_core` | 108.6 | 5392.3 | 5.266 |
+| H100 (CUDA) | block step | 37.8 | 46.1 | 0.045 |
+| H100 (CUDA) | full `_core` | 81.9 | 157.1 | 0.153 |
+
+At batch 1 the per-call times are dominated by dispatch overhead, so they set the acting-latency reference. The batch-1,024 per-sample times are the imagination-throughput reference. Step 5 compares the CGRA with both, labelled as a different platform.
+
+### Rerun from a fresh clone
+```sh
+make setup             # once (see Step 0); on Lighthouse: source scripts/lighthouse_env.sh first
+make verify-step2      # manifest hashes, range summary, accuracy report, baseline runs
+```
+Expected output ends with `verify-step2: PASS` (about 10 s; wall time in `results/step2/runtime.json`). It uses only committed vectors and parameters. The baseline runs into a temporary directory, so the committed baseline numbers stay those of the recorded run.
+
+Full regeneration (needs the GPU for several hours: 1.1M steps at the bfloat16 rate in `results/step2/train_trial.md`; Step 6's `reproduce.sh --full` asks first):
+```sh
+source scripts/lighthouse_env.sh
+sbatch --output="$WMCGRA_SCRATCH/slurm/train_%j.out" scripts/lighthouse_train.sbatch   # 1.1M steps at the trial rate in train_trial.md
+workload/generate_step2.sh "$WMCGRA_ARTIFACTS/dreamer/dmc_proprio_seed0"              # minutes, on a compute node
+```
+
+### Pass criteria (spec §6 Step 2)
+`make verify-step2` passes when, from committed data only:
+- `workload/manifest.py check`: every listed file has its recorded size and SHA256, no vector file is unlisted, and the vector set is at most 25 MB.
+- `workload/range_summary.py`: no §3.1 trigger fires on the real data (max |x| < 16, max |W| and |b − 1| < 4, every accumulator partial sum < 128).
+- `workload/accuracy_report.py`: check (a) within 1e-5; fixed vs float ≤ 2⁻⁹ after one step; for the 15-step closed loop, the median over rollouts of each rollout's max error ≤ 2⁻⁶ and every rollout ≤ 2⁻⁵ (change 8); the vectors and the params come from the same checkpoint.
+- `workload/baseline_timing.py` runs (its numbers are reported, not asserted).
+
+### Deviations from the spec
+Recorded in `docs/RSSM_team_plan.md` §10 (changes 7 and 8) where they change the spec:
+- **Platform:** training on an H100 (CUDA JAX, bfloat16, the faster dtype in the trial) instead of the CPU; the vector dump stays float32 on the CPU.
+- **Baselines:** server CPU and H100 through JAX instead of the M5 CPU and Apple GPU (PyTorch MPS); no M5 numbers are kept.
+- **Training curve:** returns of training episodes. The spec says "eval-return curve", but the dmc_proprio config runs no evaluation episodes.
+- **Checkpoint step:** DreamerV3 saves only every 900 s, so the vectors come from the last checkpoint before `run.steps`, not from step 1.1M exactly.
+- **Closed-loop target (change 8):** median ≤ 2⁻⁶ and every rollout ≤ 2⁻⁵ instead of every rollout ≤ 2⁻⁶; the formats are unchanged (see Results).
+- **`host_f32` determinism (change 8):** fixed-order float32 matrix products in `golden/`, so results don't depend on the BLAS thread count.
+- **Hex files:** not generated yet. They are written for block 0 with `golden/npz2hex.py` in Steps 4–5, where the RTL tests need them.

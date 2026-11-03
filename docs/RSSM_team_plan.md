@@ -119,7 +119,7 @@ Decided 2026-11-02. Change a decision only when its trigger fires, with data and
 - **sigmoid:** sigmoid(v) = 0.5·tanh(v/2) + 0.5, reusing the tanh unit. In integers: t = round(v >> 1), y = tanh(t), s = sat(round(y >> 1) + 16384). The maximum error is **3.0 × 10⁻⁴** over every 16-bit input.
 - **r ⊙ c:** r (Q0.15) × c_pre (Q4.11), rounded right shift by 15 → Q4.11, then tanh.
 - **Blend:** compute **h_new = h + u·(c - h)**: one multiply instead of two. (c - h) needs 17 bits; keep it in a 32-bit intermediate. The golden model, C kernel and RTL must all use this exact form.
-- **Accuracy targets** (fixed vs float32, measured in Step 2): max error in h at most **2⁻⁹** (about 0.002) after one step, and at most **2⁻⁶** (about 0.016) after a 15-step closed-loop rollout. If missed, first try 256 tanh segments of width 1/32, then Q1.14 weights if every weight is below 2 in magnitude.
+- **Accuracy targets** (fixed vs float32, measured in Step 2): max error in h at most **2⁻⁹** (about 0.002) after one step. For 15-step closed-loop rollouts (§3.2), a rollout's error is its max error in h over its 15 steps; the **median over rollouts** must be at most **2⁻⁶** (about 0.016), and **every rollout** at most **2⁻⁵** (about 0.031) (change 8). If missed, first try 256 tanh segments of width 1/32, then Q1.14 weights if every weight is below 2 in magnitude.
 
 ### 3.2 Closed-loop rollouts *(added for implementation)*
 
@@ -131,7 +131,7 @@ The host part of each step depends on the previous h, so multi-step fixed-point 
 4. The accuracy report compares dequant(h⁽fx⁾_t) with the dumped float h_out[t].
 5. `x.hex` stores x⁽q⁾_t and `h_expect.hex` stores h⁽fx⁾_t. The RTL replays these without needing the host model, and a 15-step test still exercises the on-chip feedback of h.
 
-`host_f32` is a float32 NumPy port of `_core` lines 136–151 with a fixed operation order, so it is deterministic on one machine.
+`host_f32` is a float32 NumPy port of `_core` lines 136–151 with a fixed operation order, so it is deterministic on one machine. Its matrix products accumulate over the input index in a fixed order instead of through BLAS, whose result depends on the thread count (change 8).
 
 ### 3.3 Vector files
 
@@ -178,7 +178,9 @@ At B = 64 the total is 12,864 words, about 25 KB.
 
 ---
 
-## 4. Platform: Apple M5 Mac (macOS, arm64), also Linux
+## 4. Platform: Linux GPU server (Lighthouse); also macOS arm64
+
+Since change 7 (§10) the project runs on the UMich ARC Lighthouse server: Linux x86_64, SLURM, nodes with 2× Xeon Platinum 8468 and 8× H100, one node at a time. Steps 0–1 were first done on an Apple M5 Mac, which stays supported.
 
 The project must also run on Linux machines (change 2, §10). It is split into two layers:
 
@@ -189,7 +191,8 @@ The project must also run on Linux machines (change 2, §10). It is split into t
 - Python 3.11 in a project virtualenv `.venv/` (via `uv` or Homebrew `python@3.11`), with pinned versions.
 - **DreamerV3:** its `requirements.txt` pins `jax[cuda12]==0.4.33` and NVIDIA packages. On macOS, install CPU JAX instead (a jax/jaxlib version with macOS arm64 wheels that works with the pinned commit; start with 0.4.33). Also install `dm_control` and `mujoco` for DMC. ALE, autorom, minerl and DMLab are not needed. Run with `--jax.platform cpu`.
 - **Compute dtype:** vectors are generated in float32 (`--jax.compute_dtype float32`). For training, use whichever of bfloat16 or float32 is faster on this CPU, based on a short trial.
-- **GPU baseline:** Apple GPU through PyTorch MPS, labelled as such. There is no CUDA.
+- **GPU baseline:** NVIDIA H100 through JAX CUDA, and the server CPU through JAX, labelled as such (change 7). DreamerV3 trains on the H100 (`--jax.platform cuda`, `requirements-cuda.lock`); vectors are still generated in float32 on the CPU.
+- **Hardware container on Lighthouse:** there is no Docker. Rootless podman builds the image from the same `docker/Dockerfile`, and Singularity runs it (`WMCGRA_HW_RUNNER=singularity`, `scripts/lighthouse_env.sh`).
 - **HDL tools:** Verilator, Yosys, Icarus Verilog, LLVM 14 and CMake in the `wmcgra-hw` container; cocotb from pip inside it.
 - **CGRA-ME 2.0.1** is at `../cgra-me-release-v2.0.1` next to the repo by default (`$CGRA_ME_ROOT`, read-only). `scripts/setup_cgrame.sh` copies it into `$WMCGRA_ARTIFACTS/cgra-me-<arch>`, applies `cgra/cgra-me.patch`, and builds it inside the container.
 - Ask before installing anything (see `prompt.md`).
@@ -223,7 +226,7 @@ world-model-cgra/
 
 - **Not in git:** `.venv/`, the DreamerV3 logdir and checkpoints, and CGRA-ME builds. Keep them under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`) and record their SHA256 in `vectors/MANIFEST.md`.
 - **In git:** the curated vector set (at most 25 MB in total), `params/size1m_core_params.npz`, generated hex files, and all results. Later steps must verify without the checkpoint.
-- **Independence:** `make verify-stepN` passes from a fresh clone of `Chris` after `make setup`, using only committed inputs and CGRA-ME at `$CGRA_ME_ROOT`. No verify target retrains DreamerV3. A running Docker engine is required.
+- **Independence:** `make verify-stepN` passes from a fresh clone of `Chris` after `make setup`, using only committed inputs and CGRA-ME at `$CGRA_ME_ROOT`. No verify target retrains DreamerV3. A running Docker engine is required (on Lighthouse: Singularity and podman, change 7).
 - **Determinism:** fixed seeds everywhere, including the simulated-annealing mappers.
 
 ---
@@ -288,7 +291,7 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 
 **Goal:** real DreamerV3 data and the evidence that our numerics are good enough.
 
-- `workload/train.sh`: train `--configs dmc_proprio` on CPU (`size1m`, walker-walk) with a capped `--run.steps`. Estimate the time from a short trial and ask before any run over 30 minutes. Save the eval-return curve to `results/step2/`.
+- `workload/train.sh`: train `--configs dmc_proprio` on the H100 (`size1m`, walker-walk; CPU also supported) with a capped `--run.steps`. Estimate the time from a short trial and ask before any run over 30 minutes. Save the eval-return curve to `results/step2/`.
 - `workload/export_params.py`: checkpoint → `params/size1m_core_params.npz`, recording the checkpoint SHA256.
 - `workload/dump_vectors.py`: loads the checkpoint with float32 compute and dumps per §3.3:
   - 15-step imagination rollouts from replayed posterior starts, using the trained policy;
@@ -300,7 +303,7 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - `workload/accuracy_report.py` → `results/step2/accuracy.{json,md}`, covering:
   - (a) float golden reproduces the dumped `pre` and `h_out`, and `host_f32` reproduces the dumped `x`, all within 1e-5;
   - (b) fixed vs float one-step and 15-step closed-loop errors against the §3.1 targets.
-- `workload/baseline_timing.py` → `results/step2/baseline.{json,md}`: µs per block step and per full `_core` step on the M5 CPU (JAX jit, float32) and the Apple GPU (PyTorch MPS), at batch 1 and batch 1,024. Report the median of at least 100 runs after warm-up.
+- `workload/baseline_timing.py` → `results/step2/baseline.{json,md}`: µs per block step and per full `_core` step on the server CPU (JAX jit, float32) and the H100 GPU (JAX jit, CUDA, float32), at batch 1 and batch 1,024 (change 7). Report the median of at least 100 runs after warm-up.
 
 **Verify, `make verify-step2` passes when** (committed vectors only, no training):
 
@@ -367,7 +370,7 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - **Synthesis:** Yosys with an open standard-cell library (e.g. Nangate45 or sky130; ask before downloading) → area per array, and a timing estimate if available. Measure power only if a flow that runs on Apple Silicon works (e.g. OpenSTA with VCD from Verilator); otherwise report "not measured".
 - **Comparisons:**
   - generic vs specialized on the GRU kernel and on the generic kernels (cycles, utilization, area, and energy if available);
-  - the M5 CPU and GPU reference from Step 2, clearly labelled as a different platform.
+  - the server CPU and H100 GPU reference from Step 2, clearly labelled as a different platform.
 - **`eval/plots.py`** → `results/step5/*.png`, plus `results/step5/summary.md`.
 
 **Verify, `make verify-step5` passes when:**
@@ -434,3 +437,5 @@ Changes approved by the user, with the PR that applied them.
 | 4 | 2026-11-02 | "The generated testbench passes" means: our cocotb harness loads CGRA-ME's generated bitstream through its generated `CGRA_configurator` and checks the array's outputs bit for bit. | `--gen-testbench` only emits the configurator; CGRA-ME's own harnesses are hand-written for ModelSim. | Step 0 |
 | 5 | 2026-11-02 | ILPMapper rows (and other Gurobi-dependent checks) are verified only when a Gurobi Academic WLS license is mounted; otherwise they are skipped with a notice. | Gurobi WLS needs network access at run time, which verify targets may not use. Approved on PR #1. | Step 1 |
 | 6 | 2026-11-02 | The ASHR fix in `cgra/cgra-me.patch` is a tool bug fix and applies to both arrays; the generic architecture's generator and PE stay unmodified. | Without it no right shift of a negative value is correct on any CGRA-ME array. Approved on PR #1. | Step 1 |
+| 7 | 2026-11-02 | The project moves to the UMich ARC Lighthouse server (Linux x86_64; SLURM, one node at a time; 2× Xeon 8468, 8× H100). Lighthouse has no Docker: `scripts/hw.sh` gets a runner switch (docker \| singularity), and on Lighthouse rootless podman builds the image from the same `docker/Dockerfile` (one build-arg for apt's sandbox user) and Singularity runs it as a SIF. The venv, artifacts and caches live on scratch (`scripts/lighthouse_env.sh`). DreamerV3 trains on an H100 with upstream's `jax[cuda12]==0.4.33` (`requirements-cuda.lock`); vectors are still dumped in float32 on the CPU. The GPU baseline is the H100 through JAX CUDA, and the CPU baseline the server's Xeon through JAX; they replace the M5 CPU and MPS numbers, which are not kept. Steps 0–1 are re-verified on the server. | The user moved the project to the GPU server. Lighthouse has neither Docker nor `/etc/subuid` mappings, so Singularity's own `--fakeroot` builds fail. | Step 2 |
+| 8 | 2026-11-03 | The 15-step closed-loop accuracy target (§3.1) becomes: median over rollouts of each rollout's max error ≤ 2⁻⁶, and every rollout ≤ 2⁻⁵ (was: max ≤ 2⁻⁶ over all rollouts). The §3.1 formats are unchanged. `golden/host.py` and `golden/float_ref.py` accumulate their float32 matrix products in a fixed order (§3.2). | On the real data the spec kernel met the one-step target and every range trigger, but 2 of 20 rollouts exceeded 2⁻⁶ in the worst case. Neither fallback helps: 256 tanh segments still exceeds it, and Q1.14 is ruled out because max \|W\| = 2.57. Quantizing only the weights already puts the worst rollout at the threshold; the worst case is dominated by chaotic amplification in a few rollouts (`results/step2/accuracy_ablation.md`). BLAS thread counts changed the closed-loop numbers on one machine, against §3.2. Approved by the user. | Step 2 |

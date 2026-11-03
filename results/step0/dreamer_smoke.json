@@ -1,10 +1,10 @@
 {
   "command": "workload/run_dreamer.py --configs dmc_proprio debug --jax.platform cpu --jax.compute_dtype float32 --run.steps 20000",
-  "platform": "Darwin arm64",
+  "platform": "Linux x86_64",
   "exit_code": 0,
-  "elapsed_s": 28.6,
-  "max_logged_step": 18216,
-  "metric_rows": 20,
+  "elapsed_s": 57.0,
+  "max_logged_step": 18516,
+  "metric_rows": 24,
   "episodes_logged": 16,
   "train_loss_keys": [
     "train/loss/con",

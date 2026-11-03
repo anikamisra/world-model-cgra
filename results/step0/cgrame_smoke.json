@@ -11,12 +11,12 @@
     {
       "mapper": "ClusteredMapper",
       "ii": 1,
-      "map_time_s": 0.93,
+      "map_time_s": 0.15,
       "mapped": true,
       "verilog": true,
       "testbench": true,
       "bitstream_bits": 865,
-      "dont_care_bits": 229,
+      "dont_care_bits": 233,
       "out_pin": 3,
       "verilator_dc0": {
         "config_cycles": 867,
@@ -52,13 +52,13 @@
     {
       "mapper": "ClusteredMapper",
       "ii": 2,
-      "map_time_s": 7.91,
+      "map_time_s": 0.79,
       "mapped": true,
       "verilog": true,
       "testbench": true,
       "bitstream_bits": 1730,
-      "dont_care_bits": 540,
-      "out_pin": 3,
+      "dont_care_bits": 553,
+      "out_pin": 1,
       "verilator_dc0": {
         "config_cycles": 1732,
         "ii": 2,

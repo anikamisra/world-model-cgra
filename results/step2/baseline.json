@@ -1,0 +1,86 @@
+{
+  "machine": "Linux x86_64",
+  "platforms": {
+    "cpu": "CPU: Intel(R) Xeon(R) Platinum 8468 (16 CPUs available), JAX jit",
+    "cuda": "GPU: NVIDIA H100 80GB HBM3, 595.71.05 (CUDA), JAX jit"
+  },
+  "jax": "0.4.33",
+  "dtype": "float32",
+  "matmul_precision": "highest",
+  "warmup": 20,
+  "checkpoint_sha256": "257f228bf4f045f288313cc0b0a5ef9a714c84f1f398f83ee34cf1888a64f8e3",
+  "rows": [
+    {
+      "platform": "cpu",
+      "kernel": "block",
+      "batch": 1,
+      "median_us": 9.569500000000001,
+      "p10_us": 8.8996,
+      "p90_us": 11.691399999999998,
+      "runs": 200
+    },
+    {
+      "platform": "cpu",
+      "kernel": "core",
+      "batch": 1,
+      "median_us": 108.552,
+      "p10_us": 102.3101,
+      "p90_us": 115.22579999999999,
+      "runs": 200
+    },
+    {
+      "platform": "cpu",
+      "kernel": "block",
+      "batch": 1024,
+      "median_us": 117.4685,
+      "p10_us": 112.8549,
+      "p90_us": 126.46600000000001,
+      "runs": 200
+    },
+    {
+      "platform": "cpu",
+      "kernel": "core",
+      "batch": 1024,
+      "median_us": 5392.3455,
+      "p10_us": 5331.366800000001,
+      "p90_us": 5458.4122,
+      "runs": 200
+    },
+    {
+      "platform": "cuda",
+      "kernel": "block",
+      "batch": 1,
+      "median_us": 37.817499999999995,
+      "p10_us": 36.9966,
+      "p90_us": 39.246399999999994,
+      "runs": 200
+    },
+    {
+      "platform": "cuda",
+      "kernel": "core",
+      "batch": 1,
+      "median_us": 81.945,
+      "p10_us": 80.0584,
+      "p90_us": 85.8042,
+      "runs": 200
+    },
+    {
+      "platform": "cuda",
+      "kernel": "block",
+      "batch": 1024,
+      "median_us": 46.099999999999994,
+      "p10_us": 45.1738,
+      "p90_us": 47.2351,
+      "runs": 200
+    },
+    {
+      "platform": "cuda",
+      "kernel": "core",
+      "batch": 1024,
+      "median_us": 157.12,
+      "p10_us": 156.2605,
+      "p90_us": 158.87890000000002,
+      "runs": 200
+    }
+  ]
+}

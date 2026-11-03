@@ -6,11 +6,11 @@ Command: `workload/run_dreamer.py --configs dmc_proprio debug --jax.platform cpu
 
 | Quantity | Value |
 | --- | --- |
-| Platform | Darwin arm64 |
+| Platform | Linux x86_64 |
 | Exit code | 0 |
-| Wall time (s) | 28.6 |
-| Max logged step | 18216 |
-| Metric rows | 20 |
+| Wall time (s) | 57.0 |
+| Max logged step | 18516 |
+| Metric rows | 24 |
 | Episodes logged | 16 |
 
 | Check | Result |

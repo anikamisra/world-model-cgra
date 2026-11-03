@@ -86,7 +86,7 @@ _verify-step3:
 	$(HW) python3 cgra/native_check.py
 	$(HW) python3 tb/ops/check_ops.py
 	@# Every listed mapping is regenerated: it maps, its testbench passes, and mapping.csv and the
-	@# DFGs match the committed ones (map time ignored). About 15 min on 16 cores.
+	@# DFGs match the committed ones (map time ignored). Wall time: results/step3/runtime.json.
 	$(HW) python3 cgra/map.py --check
 	$(PY) eval/analytical_model.py
 	@echo "verify-step3: PASS"

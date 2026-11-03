@@ -25,17 +25,17 @@
         "gru_blend"
       ],
       "ii": {
+        "gru_mac1": 1,
+        "gru_pre": 2,
         "gru_act": 5,
         "gru_rc": 2,
-        "gru_pre": 2,
-        "gru_mac1": 1,
         "gru_blend": 3
       },
       "bitstream_bits": {
+        "gru_mac1": 1097,
+        "gru_pre": 2194,
         "gru_act": 5484,
         "gru_rc": 2194,
-        "gru_pre": 2194,
-        "gru_mac1": 1097,
         "gru_blend": 3291
       },
       "block_kernel_cycles": 14170,
@@ -77,17 +77,17 @@
         "gru_blend"
       ],
       "ii": {
+        "gru_mac1": 1,
+        "gru_pre": 1,
         "gru_act": 2,
         "gru_rc": 1,
-        "gru_pre": 1,
-        "gru_mac1": 1,
         "gru_blend": 2
       },
       "bitstream_bits": {
+        "gru_mac1": 4289,
+        "gru_pre": 4289,
         "gru_act": 8578,
         "gru_rc": 4289,
-        "gru_pre": 4289,
-        "gru_mac1": 4289,
         "gru_blend": 8578
       },
       "block_kernel_cycles": 13260,
@@ -118,14 +118,14 @@
         "gru_gate_h_x"
       ],
       "ii": {
+        "gru_mac": 2,
         "gru_gate_r_x": 3,
-        "gru_gate_h_x": 2,
-        "gru_mac": 2
+        "gru_gate_h_x": 2
       },
       "bitstream_bits": {
+        "gru_mac": 2330,
         "gru_gate_r_x": 3495,
-        "gru_gate_h_x": 2330,
-        "gru_mac": 2330
+        "gru_gate_h_x": 2330
       },
       "block_kernel_cycles": 8645,
       "block_measured_cycles": 8673,

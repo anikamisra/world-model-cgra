@@ -487,7 +487,7 @@ Against HyCUBE 4×4, the same-size specialized array is 1.64× faster per full s
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0): venv, wmcgra-hw image, CGRA-ME build with cgra/cgra-me.patch
-make verify-step3      # wall time in results/step3/runtime.json
+make verify-step3      # 580 s on a 16-core node (results/step3/runtime.json)
 ```
 Expected output ends with `verify-step3: PASS`. It needs no network: without a Gurobi license, the ILP rows are skipped with a notice (change 5). After changing `cgra/archs/`, `cgra/ops/` or the patch, rebuild CGRA-ME with `make setup-cgrame`.
 

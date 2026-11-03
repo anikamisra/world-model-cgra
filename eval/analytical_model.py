@@ -55,13 +55,14 @@ def main():
       k, n = (item.split(' x') + ['1'])[:2] if ' x' in item else (item, '1')
       runs += [k] * int(n)
     loads = [k for i, k in enumerate(runs) if i == 0 or runs[i - 1] != k]
-    ii = {k: int(rows[(k, arch)]['ii']) for k in set(runs)}
-    bits = {k: int(rows[(k, arch)]['bitstream_bits']) for k in set(runs)}
-    meas = {k: rows[(k, arch)]['kernel_cycles'] for k in set(runs)}
+    kernels = list(dict.fromkeys(runs))  # schedule order (a set's order varies per process)
+    ii = {k: int(rows[(k, arch)]['ii']) for k in kernels}
+    bits = {k: int(rows[(k, arch)]['bitstream_bits']) for k in kernels}
+    meas = {k: rows[(k, arch)]['kernel_cycles'] for k in kernels}
     kernel_cyc = sum(ii[k] * trips(k, P.B) for k in runs)
     measured = sum(int(meas[k]) for k in runs) if all(meas[k] for k in runs) else None
     cfg_cyc = sum(bits[k] for k in loads)
-    resident = len(set(runs)) == 1
+    resident = len(kernels) == 1
     full = BLOCKS * kernel_cyc
     roll_kernel = ROLLOUT * full
     roll_cfg = (cfg_cyc if resident else ROLLOUT * cfg_cyc)
@@ -75,7 +76,7 @@ def main():
         per_iter = max(ii[k], MAC_KERNELS[base] / STREAM_WORDS_PER_CYCLE)
       k12 += math.ceil(per_iter * trips(k, B12))
     result[arch] = dict(
-        arch_opts=next(iter({rows[(k, arch)]['arch_opts'] for k in set(runs)})), runs=runs, config_loads=loads,
+        arch_opts=rows[(kernels[0], arch)]['arch_opts'], runs=runs, config_loads=loads,
         ii=ii, bitstream_bits=bits, block_kernel_cycles=kernel_cyc, block_measured_cycles=measured,
         block_config_cycles=cfg_cyc, block_total_cycles=kernel_cyc + cfg_cyc,
         step_kernel_cycles=full, step_total_cycles=full + BLOCKS * cfg_cyc,

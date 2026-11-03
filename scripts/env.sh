@@ -12,8 +12,8 @@ export WMCGRA_GRB_LICENSE="${GRB_LICENSE_FILE:-$HOME/gurobi.lic}"
 WMCGRA_HW_IMAGE="wmcgra-hw:$(cat "$WMCGRA_REPO"/docker/Dockerfile "$WMCGRA_REPO"/docker/requirements-hw.txt \
   "$WMCGRA_REPO"/docker/entrypoint.sh | cksum | cut -d' ' -f1)"
 export WMCGRA_HW_IMAGE
-# How scripts/hw.sh runs that image: docker (Mac, workstations) or singularity (HPC clusters
-# without Docker, e.g. Lighthouse; the image is built from the same docker/Dockerfile).
+# How scripts/hw.sh runs that image: docker (Mac, workstations) or singularity (machines without
+# Docker, e.g. HPC clusters; the image is built from the same docker/Dockerfile).
 # Default: docker if its CLI exists, else singularity/apptainer if one exists.
 if [ -z "${WMCGRA_HW_RUNNER:-}" ]; then
   if command -v docker >/dev/null 2>&1; then WMCGRA_HW_RUNNER=docker

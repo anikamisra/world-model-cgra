@@ -41,5 +41,29 @@ package gru_params_pkg;
   localparam int WORDS_TANH = 256;  // words in tanh
   localparam int ADDR_WORDS = 12864;  // total host-visible words
   localparam int ADDR_BITS = 14;  // host address width
+  localparam int CGRA_W = 65536;  // CGRA byte address of W
+  localparam int CGRA_W_BYTES = 24576;  // bytes of W
+  localparam int CGRA_BIAS = 98304;  // CGRA byte address of BIAS
+  localparam int CGRA_BIAS_BYTES = 384;  // bytes of BIAS
+  localparam int CGRA_X = 99328;  // CGRA byte address of X
+  localparam int CGRA_X_BYTES = 128;  // bytes of X
+  localparam int CGRA_H = 100352;  // CGRA byte address of H
+  localparam int CGRA_H_BYTES = 128;  // bytes of H
+  localparam int CGRA_TBASE = 101376;  // CGRA byte address of TBASE
+  localparam int CGRA_TBASE_BYTES = 256;  // bytes of TBASE
+  localparam int CGRA_TSLOPE = 101888;  // CGRA byte address of TSLOPE
+  localparam int CGRA_TSLOPE_BYTES = 256;  // bytes of TSLOPE
+  localparam int CGRA_SUM = 102400;  // CGRA byte address of SUM
+  localparam int CGRA_SUM_BYTES = 1536;  // bytes of SUM
+  localparam int CGRA_RC = 104448;  // CGRA byte address of RC
+  localparam int CGRA_RC_BYTES = 128;  // bytes of RC
+  localparam int CGRA_SCR = 106496;  // CGRA byte address of SCR
+  localparam int CGRA_SCR_BYTES = 2048;  // bytes of SCR
+  localparam int CGRA_SUM_STRIDE = 512;  // bytes between the three running-sum arrays
+  localparam int CGRA_SCR_SLOT = 256;  // bytes per micro-kernel scratch slot
+  localparam int CGRA_MEM_BYTES = 108608;  // CGRA byte address space used
+  localparam int MAC_DUMMY = 1;  // leading dummy column blocks of the MAC kernels
+  localparam int MAC_ITERS = 4160;  // MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B
+  localparam int GATE_ITERS = 65;  // gate-kernel iterations: a dummy, then B outputs
 endpackage
 /* verilator lint_on UNUSEDPARAM */

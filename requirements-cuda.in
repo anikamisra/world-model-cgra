@@ -1,4 +1,4 @@
-# CUDA additions for Linux x86_64 hosts with an NVIDIA GPU (e.g. Lighthouse H100s), installed on
+# CUDA additions for Linux x86_64 hosts with an NVIDIA GPU (e.g. H100s), installed on
 # top of requirements.lock when WMCGRA_CUDA=1 (scripts/setup_python.sh). This is upstream
 # DreamerV3's own pin, jax[cuda12]==0.4.33: the CUDA 12 PJRT plugin plus pip-installed CUDA libs.
 # Compiled with (constrained to the CPU lock so shared packages keep the same versions):

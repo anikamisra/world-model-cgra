@@ -1,0 +1,146 @@
+{
+  "stream_words_per_cycle": 1.0,
+  "arrays": {
+    "hycube4": {
+      "arch_opts": "hycube rows=4 cols=4",
+      "runs": [
+        "gru_mac1",
+        "gru_mac1",
+        "gru_mac1",
+        "gru_pre",
+        "gru_pre",
+        "gru_pre",
+        "gru_act",
+        "gru_act",
+        "gru_rc",
+        "gru_act",
+        "gru_blend"
+      ],
+      "config_loads": [
+        "gru_mac1",
+        "gru_pre",
+        "gru_act",
+        "gru_rc",
+        "gru_act",
+        "gru_blend"
+      ],
+      "ii": {
+        "gru_mac1": 1,
+        "gru_pre": 2,
+        "gru_act": 5,
+        "gru_rc": 2,
+        "gru_blend": 3
+      },
+      "bitstream_bits": {
+        "gru_mac1": 1097,
+        "gru_pre": 2194,
+        "gru_act": 5484,
+        "gru_rc": 2194,
+        "gru_blend": 3291
+      },
+      "block_kernel_cycles": 14170,
+      "block_measured_cycles": 14361,
+      "block_config_cycles": 19744,
+      "block_total_cycles": 33914,
+      "step_kernel_cycles": 113360,
+      "step_total_cycles": 271312,
+      "rollout_kernel_cycles": 1700400,
+      "rollout_total_cycles": 4069680,
+      "size12m_block_kernel_cycles": 204058,
+      "speedup_vs_hycube4": {
+        "step_kernel": 1.0,
+        "step_total": 1.0,
+        "size12m_block_kernel": 1.0
+      }
+    },
+    "hycube8": {
+      "arch_opts": "hycube rows=8 cols=8",
+      "runs": [
+        "gru_mac1",
+        "gru_mac1",
+        "gru_mac1",
+        "gru_pre",
+        "gru_pre",
+        "gru_pre",
+        "gru_act",
+        "gru_act",
+        "gru_rc",
+        "gru_act",
+        "gru_blend"
+      ],
+      "config_loads": [
+        "gru_mac1",
+        "gru_pre",
+        "gru_act",
+        "gru_rc",
+        "gru_act",
+        "gru_blend"
+      ],
+      "ii": {
+        "gru_mac1": 1,
+        "gru_pre": 1,
+        "gru_act": 2,
+        "gru_rc": 1,
+        "gru_blend": 2
+      },
+      "bitstream_bits": {
+        "gru_mac1": 4289,
+        "gru_pre": 4289,
+        "gru_act": 8578,
+        "gru_rc": 4289,
+        "gru_blend": 8578
+      },
+      "block_kernel_cycles": 13260,
+      "block_measured_cycles": 13479,
+      "block_config_cycles": 38601,
+      "block_total_cycles": 51861,
+      "step_kernel_cycles": 106080,
+      "step_total_cycles": 414888,
+      "rollout_kernel_cycles": 1591200,
+      "rollout_total_cycles": 6223320,
+      "size12m_block_kernel_cycles": 200460,
+      "speedup_vs_hycube4": {
+        "step_kernel": 1.07,
+        "step_total": 0.65,
+        "size12m_block_kernel": 1.02
+      }
+    },
+    "gru4": {
+      "arch_opts": "gru rows=4 cols=4 mac_cols=1 act_cols=1",
+      "runs": [
+        "gru_mac",
+        "gru_gate_r_x",
+        "gru_gate_h_x"
+      ],
+      "config_loads": [
+        "gru_mac",
+        "gru_gate_r_x",
+        "gru_gate_h_x"
+      ],
+      "ii": {
+        "gru_mac": 2,
+        "gru_gate_r_x": 3,
+        "gru_gate_h_x": 2
+      },
+      "bitstream_bits": {
+        "gru_mac": 2330,
+        "gru_gate_r_x": 3495,
+        "gru_gate_h_x": 2330
+      },
+      "block_kernel_cycles": 8645,
+      "block_measured_cycles": 8673,
+      "block_config_cycles": 8155,
+      "block_total_cycles": 16800,
+      "step_kernel_cycles": 69160,
+      "step_total_cycles": 134400,
+      "rollout_kernel_cycles": 1037400,
+      "rollout_total_cycles": 2016000,
+      "size12m_block_kernel_cycles": 198661,
+      "speedup_vs_hycube4": {
+        "step_kernel": 1.64,
+        "step_total": 2.02,
+        "size12m_block_kernel": 1.03
+      }
+    }
+  }
+}

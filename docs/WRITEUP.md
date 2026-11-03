@@ -6,7 +6,7 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 - Step 0: Environment, scaffolding, toolchain proof
 - Step 1: Golden model and numerics
 - Step 2: Workload, vectors, accuracy report, baselines
-- Step 3: CGRA kernels and mapping (pending)
+- Step 3: CGRA kernels and mapping
 - Step 4: RTL integration (pending)
 - Step 5: Verification and evaluation (pending)
 - Step 6: Write-up and one-command reproduction (pending)
@@ -19,12 +19,12 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 Before writing project code, Step 0 proves that every tool the project needs runs on this machine. It covers DreamerV3 training on CPU, CGRA-ME turning a C loop into a mapped CGRA configuration, and the CGRA-ME-generated Verilog simulating correctly. It also records what CGRA-ME can and cannot do for our kernel (`results/step0/cgrame_capabilities.md`), which shapes Steps 3–4.
 
 ### Environment design
-The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2 it runs on the UMich ARC Lighthouse server (Linux x86_64, H100 GPUs, no Docker; spec §10 change 7), where Steps 0–1 were re-verified:
+The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2 the committed results come from a Linux x86_64 SLURM cluster node with an H100 GPU and no Docker (spec §10 change 7), where Steps 0–1 were re-verified. Any Linux machine with Docker or Singularity/Apptainer works the same way:
 
 | Layer | Contents | Set up by |
 | --- | --- | --- |
 | Host, native | Python 3.11 venv (`$WMCGRA_VENV`, default `.venv`): DreamerV3 @ e01491f with JAX 0.4.33 (plus its CUDA 12 plugin on GPU servers, `requirements-cuda.lock`), dm_control/mujoco, torch, golden model, workload scripts | `scripts/setup_python.sh` from `requirements.lock` |
-| `wmcgra-hw` image (host-native architecture) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_hw.sh` (a Docker image, or on Lighthouse a Singularity SIF built by rootless podman from the same `docker/Dockerfile`), `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
+| `wmcgra-hw` image (host-native architecture) | CGRA-ME v2.0.1 build, LLVM/clang 14, g++-12, Verilator, Icarus, Yosys, cocotb, Gurobi | `scripts/setup_hw.sh` (a Docker image, or, on machines without Docker, a Singularity SIF built by rootless podman from the same `docker/Dockerfile`), `scripts/setup_cgrame.sh`; commands run through `scripts/hw.sh` |
 
 - **CGRA-ME source:** read-only at `$CGRA_ME_ROOT`, which defaults to `../cgra-me-release-v2.0.1`. It is copied into `$WMCGRA_ARTIFACTS/cgra-me-<arch>` (default `~/world-model-cgra-artifacts`), patched there with `cgra/cgra-me.patch`, and built there.
 - **What the patch does:**
@@ -100,13 +100,15 @@ Bitstream lengths, latencies and mapping times are in `results/step0/cgrame_smok
 git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
 # macOS: brew install uv colima docker docker-buildx
 #        colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w
-# Lighthouse (no Docker): uv in ~/.local/bin; then, on a compute node
-#   (salloc --account=ramanvr --partition=ramanvr --gpus=1 --cpus-per-task=16 --mem=64G ...):
-#        source scripts/lighthouse_env.sh     # venv, artifacts and caches on scratch
+# Linux without Docker (e.g. an HPC cluster with Singularity/Apptainer and rootless podman):
+#   uv on PATH; on a compute node (on SLURM: 1 GPU, 16 CPUs, 64 GB with your own account):
+#        export WMCGRA_SCRATCH=/path/to/scratch/wmcgra    # venv, artifacts and caches go here
+#        export WMCGRA_CONTAINER_MODULE=singularity       # only if the runtime is a module
+#        source scripts/cluster_env.sh
 make setup          # venv, wmcgra-hw image, CGRA-ME build
 make verify-step0
 ```
-Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a Lighthouse compute node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
+Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a cluster node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
 
 ### Pass criteria
 - `check_env.sh` passes, on the host and in the container.
@@ -227,13 +229,13 @@ None in the kernel or the numerics. Two definitions the spec leaves open:
 ### What and why
 Step 2 trains DreamerV3 on the target workload and records what the GRU step actually sees: real inputs, states and weights from the trained model. These vectors confirm that the frozen fixed-point formats fit real data (range summary). They show the fixed-point kernel meets the accuracy targets of spec §3.1 (accuracy report). They also give every later step committed test data that needs no checkpoint. Step 2 also times the same step on a general-purpose CPU and GPU, the reference the CGRA results are compared with in Step 5.
 
-The project moved to the UMich ARC Lighthouse GPU server in this step (spec §10 change 7). Training and the GPU baseline run on an H100; Steps 0–1 were re-verified there (see Step 0).
+From this step on, the committed results come from a Linux GPU server, a SLURM cluster node with an H100 (spec §10 change 7). Training and the GPU baseline run on the H100; Steps 0–1 were re-verified there (see Step 0).
 
 ### Files added
 | Path | Purpose |
 | --- | --- |
 | `workload/train.sh` | DreamerV3 `--configs dmc_proprio` (size1m, walker-walk, seed 0) with a capped `run.steps`, on `cpu` or `cuda` |
-| `scripts/lighthouse_train.sbatch` | The training job on one Lighthouse H100 (1.1M steps, bfloat16) |
+| `scripts/train.sbatch` | The training job on one GPU of a SLURM cluster (1.1M steps, bfloat16) |
 | `workload/trial_summary.py` | Short training trials → `results/step2/train_trial.{json,md}` (picks the training dtype) |
 | `workload/export_params.py` | Checkpoint → `params/size1m_core_params.npz` (every `_core` parameter, with the checkpoint SHA256) |
 | `workload/dump_vectors.py` | Checkpoint + replay → `vectors/size1m/{imagine,observe}/*.npz` (spec §3.3) |
@@ -246,7 +248,7 @@ The project moved to the UMich ARC Lighthouse GPU server in this step (spec §10
 | `workload/manifest.py`, `vectors/MANIFEST.md` | SHA256 of every committed vector file and of the params, counts, seeds, source checkpoint; `check` mode for `verify-step2` |
 | `workload/generate_step2.sh` | Regenerates every output above from a trained logdir |
 | `workload/vectorlib.py` | Shared helpers for the vector set |
-| `requirements-cuda.{in,lock}`, `scripts/lighthouse_env.sh`, `scripts/setup_hw.sh` | GPU JAX and the Lighthouse environment (see Step 0) |
+| `requirements-cuda.{in,lock}`, `scripts/cluster_env.sh`, `scripts/setup_hw.sh` | GPU JAX and the environment for Linux machines without Docker (see Step 0) |
 
 ### How it works
 **Training.**
@@ -324,17 +326,20 @@ At batch 1 the per-call times are dominated by dispatch overhead, so they set th
 
 ### Rerun from a fresh clone
 ```sh
-make setup             # once (see Step 0); on Lighthouse: source scripts/lighthouse_env.sh first
+make setup             # once (see Step 0); without Docker: source scripts/cluster_env.sh first
 make verify-step2      # manifest hashes, range summary, accuracy report, baseline runs
 ```
 Expected output ends with `verify-step2: PASS` (about 10 s; wall time in `results/step2/runtime.json`). It uses only committed vectors and parameters. The baseline runs into a temporary directory, so the committed baseline numbers stay those of the recorded run.
 
 Full regeneration (needs the GPU for several hours: 1.1M steps at the bfloat16 rate in `results/step2/train_trial.md`; Step 6's `reproduce.sh --full` asks first):
 ```sh
-source scripts/lighthouse_env.sh
-sbatch --output="$WMCGRA_SCRATCH/slurm/train_%j.out" scripts/lighthouse_train.sbatch   # 1.1M steps at the trial rate in train_trial.md
-workload/generate_step2.sh "$WMCGRA_ARTIFACTS/dreamer/dmc_proprio_seed0"              # minutes, on a compute node
+source scripts/cluster_env.sh        # with WMCGRA_SCRATCH etc. as in Step 0
+mkdir -p "$WMCGRA_SCRATCH/slurm"
+sbatch --account=ACCOUNT --partition=PARTITION --output="$WMCGRA_SCRATCH/slurm/train_%j.out" \
+  scripts/train.sbatch                                                    # 1.1M steps at the trial rate in train_trial.md
+workload/generate_step2.sh "$WMCGRA_ARTIFACTS/dreamer/dmc_proprio_seed0"  # minutes, on a GPU node
 ```
+Without SLURM, run the job's command directly on a GPU machine: `workload/train.sh LOGDIR 1100000 bfloat16 cuda`.
 
 ### Pass criteria (spec §6 Step 2)
 `make verify-step2` passes when, from committed data only:
@@ -352,3 +357,172 @@ Recorded in `docs/RSSM_team_plan.md` §10 (changes 7 and 8) where they change th
 - **Closed-loop target (change 8):** median ≤ 2⁻⁶ and every rollout ≤ 2⁻⁵ instead of every rollout ≤ 2⁻⁶; the formats are unchanged (see Results).
 - **`host_f32` determinism (change 8):** fixed-order float32 matrix products in `golden/`, so results don't depend on the BLAS thread count.
 - **Hex files:** not generated yet. They are written for block 0 with `golden/npz2hex.py` in Steps 4–5, where the RTL tests need them.
+
+---
+
+## Step 3: CGRA kernels and mapping (CGRA-ME)
+
+### What and why
+Step 3 turns the fixed-point GRU block step (spec §3.1) into C that CGRA-ME 2.0.1 can map. It maps that C onto a generic CGRA (CGRA-ME's built-in HyCUBE, unmodified, at 4×4 and 8×8) and onto a CGRA specialized for this workload (`gru`, 4×4). Each GRU mapping is checked bit for bit by simulating CGRA-ME's own generated RTL, configured with its own generated bitstream. The mappings give each kernel's II, utilization and bitstream size. An analytical model turns them into cycles per block step, per full step and per 15-step rollout, plus a size12m projection; Step 5 compares these with the RTL measurements.
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `cgra/kernels/gru_kernel.h`, `cgra/kernels/gru_params.h` | Branch-free fixed-point macros (spec §3.1) and the generated constants and memory map (`params/gen_params.py`, `params/gru_params.yaml` `cgra_memory`) |
+| `cgra/kernels/gru_mac/`, `gru_gate/`, `gru_gate_r/`, `gru_gate_h/` | The 3-accumulator MAC (one flattened loop) and the gate epilogue (one loop, or split in two) |
+| `cgra/kernels/gru_mac1/`, `gru_pre/`, `gru_act/`, `gru_rc/`, `gru_blend/` | The micro-kernel split for the generic arrays; their inputs are base addresses on IO pins |
+| `cgra/kernels/native_test.c`, `cgra/native_check.py` | Native check: the same C compiled with clang, bit-exact with `golden.fixed` → `results/step3/native_check.{json,md}` |
+| `cgra/archs/GruArch.cpp` | The specialized architecture's generator (`gru`) |
+| `cgra/ops/gen_ops.py`, `cgra/ops/wmcgra_ops.inc`, `tb/ops/check_ops.py` | The custom FU ops `act16` and `rsat16` (Verilog and CGRA-ME op entries) and their check → `results/step3/ops_check.{json,md}` |
+| `cgra/ops/gen_sched.py`, `cgra/sched/gru_supported_ops.dot` | ClusteredMapper's op-latency model for `gru` (HyCUBE's plus the custom ops) |
+| `cgra/lower_ops.py` | Lowers the custom-op markers in a kernel's DFG to `act16` / `rsat16` |
+| `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator |
+| `cgra/map.py`, `cgra/mappings.yaml` | Mapping driver and job list → `results/step3/mapping.{csv,md}`, `results/step3/dfg/` |
+| `cgra/attempts.yaml`, `cgra/attempts_ilp.yaml` | Configurations tried but not required to map → `results/step3/attempts.{csv,md}`, `results/step3/attempts_ilp.{csv,md}` |
+| `tb/cgra_kernel/` | Functional testbench of one mapped kernel: configurator, array, region-typed RAM, cocotb on Verilator |
+| `eval/generic_kernels/atax/` | ATAX port; GEMV and FIR are CGRA-ME's bundled `matrixmultiply` and `conv3` DFGs |
+| `eval/analytical_model.py` | Cycles per block step, full step and rollout, plus the size12m projection → `results/step3/analytical.{json,md}` |
+| `scripts/cluster_env.sh`, `scripts/train.sbatch` | Renamed from the Step 2 scripts and made machine-agnostic (change 10) |
+
+### How it works
+**Kernel C.** CGRA-ME maps one innermost loop with no branches, so the kernels follow rules found while mapping (`cgra/kernels/gru_kernel.h`):
+- **Addresses:** memory is a byte-addressed array, accessed through integer addresses (`LD16`, `LD32`, `ST16`, `ST32`) from the fixed memory map in `params/gru_params.yaml`. Array indexing would cost a multiply and an add per access.
+- **No branches:** min, max and saturation are branch-free (`MIN_C`, `MAX_C`, `SAT16`); constants are subtracted as `v + (-c)`, because HyCUBE's latency model has no const→sub edge.
+- **Recurrences:** ClusteredMapper's scheduler only handles single-op loop-carried recurrences (`s += ...`). So the MAC keeps three running sums S_g that are never reset and stores them every iteration. Each gate pre-activation is the 32-bit wraparound difference S_g[j+1] − S_g[j], which is exact.
+- **No trip count:** a CGRA-ME array has no loop exit, and its pipeline fill can issue the first iteration twice. So every kernel starts with a dummy iteration (the MAC with one dummy block), and writes past the end land in padded regions. The testbench stops at the first store to a drain-marker address.
+- **Inputs:** a kernel's arguments become IO pins. The micro-kernels take full base addresses, combined directly with loop-variant offsets, so LICM keeps them as plain named inputs.
+
+**Splits.** The MAC is one loop of (B + 1)·B = 4160 iterations computing the three gates' dot products. The gate epilogue is one loop of B + 1 = 65 iterations. Neither the whole gate nor (on the 4×4 generic array) the 3-accumulator MAC maps (`attempts.md`), so the kernels are split per array:
+- **Generic arrays (micro-kernels):** `gru_mac1` (one gate's dot products) ×3, `gru_pre` (pre-activation) ×3, `gru_act` (tanh, or sigmoid as tanh(x/2)) for r and u, `gru_rc` (r·pre_c), `gru_act` (tanh), `gru_blend`. They pass intermediate vectors through scratch slots.
+- **Specialized array:** `gru_mac` (all three gates in one loop on the MAC PEs), `gru_gate_r` (r and r·pre_c, six loads) and `gru_gate_h` (u, tanh and the blend, five loads). CGRA-ME's scheduler is not resource-aware, so a kernel whose loads all become ready together must not need more than the array's eight memory ports. The unsplit gate fails exactly that way (`attempts.md`).
+
+**Custom ops.** The specialized array has two FU ops (`cgra/ops/gen_ops.py`): `act16(v, mode)` is the §3.1 piecewise-linear tanh (mode 0) or sigmoid (mode 1), with the 128-segment table as a ROM inside the unit; `rsat16(v, k)` is sat16(rnd(v >> k)). The kernel C stays one source. With `-DGRU_CUSTOM_OPS`, `TANH_FX`, `SIGMOID_FX`, `RSAT_FX` and `SAT16` compile to a marker `v ^ 0x5A57xxxx`, which `cgra/lower_ops.py` rewrites in the DFG to the custom op with its mode or shift as a constant operand. `tb/ops/check_ops.py` checks the ops' Verilog against `golden/fixed.py`.
+
+**Specialized architecture** (`cgra/archs/GruArch.cpp`, registered as `gru`): HyCUBE's PE and crossbar interconnect, built from CGRA-ME's own modules, with the spec's changes:
+- **Fused MAC PEs** (the left column, next to the memory ports): a multiplier on the PE's two operand registers feeds the ALU, and a third operand register feeds the ALU's other input, so one PE computes s + x·w per cycle.
+- **Activation PEs** (the right column): an `act16`/`rsat16` unit beside the ALU, with its own result register.
+- **Local storage bandwidth:** memory ports on both sides of every row (eight on the 4×4, against HyCUBE's four). CGRA-ME has no on-array memory primitive, so this is the closest expressible form of local h_k and W_k storage (see Deviations).
+- **Interconnect:** HyCUBE's reconfigurable crossbar, kept.
+
+ClusteredMapper's clustering (TMPack) does not support heterogeneous PEs, so the `gru` jobs run with `cluster=false`.
+
+**Mapping** (`cgra/map.py`, inside the `wmcgra-hw` container), per job of `cgra/mappings.yaml`:
+1. The DFG goes through CGRA-ME's C→DFG flow with the InstCombine-free pipeline of Step 0 (or, for GEMV and FIR, CGRA-ME's shipped DFG).
+2. The mapper runs (ClusteredMapper with seed 10), followed by Verilog and bitstream generation.
+3. Utilization is computed against the MRRG over all II contexts: ALU slots, memory-port slots and routing nodes used.
+4. For the GRU kernels, the functional testbench runs.
+
+`cgra/attempts.yaml` holds ClusteredMapper configurations that were tried and are reported but not required to map: the next-lower II of every listed mapping, the unsplit kernels, ADRES and the homogeneous `gru4h`. `cgra/attempts_ilp.yaml` holds the ILP mappers, Gurobi with the WLS license.
+
+**Functional testbench** (`tb/cgra_kernel/`, extending change 4):
+- **Configuration:** CGRA-ME's generated `CGRA_configurator` shifts the generated bitstream into the array's scan chain.
+- **Memory:** a byte-addressed RAM sits behind every memory port, with 32-bit words in the running-sum region and sign-extended 16-bit values elsewhere.
+- **Inputs:** each kernel's IO-pin inputs are driven with the test case's base addresses.
+- **Check:** the array is released, runs until the first drain-marker store, and drains. The checked outputs (accumulator differences, scratch slot, rc or h) are then compared bit for bit with the native kernel run on the same memory image. The image is block 0, step 0 of the first committed `imagine` vector, with the preceding kernels of the schedule run natively.
+- **Simulation fixes:** three are needed to simulate CGRA-ME's RTL faithfully:
+  - **Don't-care bits:** CGRA-ME's don't-care configuration bits are pinned to 0, because its mappings rely on unused selects being 0.
+  - **Write gating:** the RAM accepts writes only while the array is enabled. The memory ports' write requests are configuration bits, so they toggle while the bitstream shifts in.
+  - **Configuration hold:** the simulated copy of the array holds every configuration cell's output at 0 while the array is in reset. Intermediate scan-chain states close crossbar routing rings, which never settle in a zero-delay simulation (Verilator: "Active region did not converge"). A memory system around the array (Step 4) must gate writes the same way.
+
+**Analytical model** (`eval/analytical_model.py`), per array, from the schedules in `cgra/mappings.yaml` and the II and bitstream size in `mapping.csv`:
+- **Block step:** the sum over the schedule's kernel runs of II × trip count, plus one serial scan-chain load (1 bit per cycle) of the bitstream at each change of kernel.
+- **Full step and rollout:** a full step is 8 block runs on one array (spec §3.4). A rollout is 15 steps, with the configurations reloaded every block.
+- **size12m projection:** B = 256 with the same kernels and IIs. W (384 KB per block) no longer fits on-array and is streamed at 1 word per cycle, so a MAC iteration costs max(II, W words per iteration).
+- **Measured cycles:** the testbench-measured cycles of each run are summed alongside the II × trip count, to show the pipeline fill.
+
+### Results
+**Native check** (`results/step3/native_check.md`): bit-exact. Each of the three splits (full, split, micro) was run on 38 vector files × 8 blocks, 2656 block-steps in all, with h kept in memory across the closed-loop steps. There were 0 mismatches.
+
+**Custom ops** (`results/step3/ops_check.md`): bit-exact. `act16` was checked on every 16-bit input in both modes (65536 each) and `rsat16` on 340000 edge and random cases, with 0 mismatches.
+
+**Mappings** (`results/step3/mapping.md`): all 24 listed mappings succeed with ClusteredMapper, and the functional testbench of every GRU kernel (14 mappings) passes bit for bit. The GRU kernels:
+
+| Array | Kernel | II | ALU / mem / routing util | Bitstream bits | Kernel cycles (testbench) |
+| --- | --- | --- | --- | --- | --- |
+| HyCUBE 4×4 | `gru_mac1` | 1 | 81.2% / 75.0% / 30.8% | 1097 | 4169 |
+| | `gru_pre` | 2 | 68.8% / 50.0% / 22.7% | 2194 | 146 |
+| | `gru_act` | 5 | 42.5% / 20.0% / 15.2% | 5484 | 346 |
+| | `gru_rc` | 2 | 93.8% / 37.5% / 29.6% | 2194 | 157 |
+| | `gru_blend` | 3 | 66.7% / 33.3% / 21.8% | 3291 | 221 |
+| HyCUBE 8×8 | `gru_mac1` | 1 | 20.3% / 37.5% / 7.6% | 4289 | 4169 |
+| | `gru_pre` | 1 | 34.4% / 50.0% / 14.9% | 4289 | 83 |
+| | `gru_act` | 2 | 26.6% / 25.0% / 14.3% | 8578 | 157 |
+| | `gru_rc` | 1 | 46.9% / 37.5% / 20.1% | 4289 | 94 |
+| | `gru_blend` | 2 | 25.0% / 25.0% / 10.3% | 8578 | 158 |
+| | `gru_mac` (3 accumulators) | 2 | 17.2% / 43.8% / 7.1% | 8578 | 8329 |
+| gru 4×4 (specialized) | `gru_mac` (3 accumulators) | 2 | 45.8% / 43.8% / 22.7% | 2330 | 8329 |
+| | `gru_gate_r_x` | 3 | 31.9% / 29.2% / 12.4% | 3495 | 202 |
+| | `gru_gate_h_x` | 2 | 45.8% / 37.5% / 22.4% | 2330 | 142 |
+
+The generic-kernel set maps on both kinds of array (`mapping.md`):
+- **HyCUBE 4×4:** GEMV, FIR and ATAX at II 1, 2 and 1.
+- **HyCUBE 8×8 and gru 4×4:** all three at II 1.
+- **ADRES 4×4:** GEMV at II 2.
+
+**Analytical model** (`results/step3/analytical.md`), cycles:
+
+| Array | Kernel runs / config loads per block | Block: kernel (measured) | Block: config | Full step: kernel | Full step: with config | 15-step rollout: with config | size12m block: kernel |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HyCUBE 4×4 | 11 / 6 | 14170 (14361) | 19744 | 113360 | 271312 | 4069680 | 204058 |
+| HyCUBE 8×8 | 11 / 6 | 13260 (13479) | 38601 | 106080 | 414888 | 6223320 | 200460 |
+| gru 4×4 | 3 / 3 | 8645 (8673) | 8155 | 69160 | 134400 | 2016000 | 198661 |
+
+Against HyCUBE 4×4, the same-size specialized array is 1.64× faster per full step in kernel cycles and 2.02× faster with configuration loads. HyCUBE 8×8 is 1.07× faster in kernel cycles but 0.65× with configuration loads (`analytical.md`). In summary:
+- **The MAC dominates:** the generic arrays run one gate's dot products per iteration at II 1. The specialized array's fused MAC PEs run all three per iteration at II 2.
+- **Configuration loads are as large as the computation:** the micro-kernel split needs six scan-chain loads per block. The specialized array's custom ops fit the gate into two kernels, so it needs three loads, with smaller bitstreams.
+- **The larger generic array doesn't help:** it lowers the gate kernels' II, but its bitstreams are larger (4289 against 1097 bits for `gru_mac1` at II 1).
+- **size12m is bandwidth-bound:** streaming W at 1 word per cycle bounds every array (all within 1.03×).
+
+**Attempts** (`results/step3/attempts.md`, ClusteredMapper, 600 s each):
+- **Next-lower II:** every listed mapping above II 1 fails one II lower. Some fail at placement ("Impossible to place op"): `gru_pre`, `gru_rc` and `gru_blend` on HyCUBE 4×4, and `gru_mac` and `gru_gate_h_x` on gru 4×4. `gru_act` fails at routing (HyCUBE 4×4 at II 4, 8×8 at II 1). The rest time out: `gru_blend` and `gru_mac` on HyCUBE 8×8 at II 1, `gru_gate_r_x` on gru 4×4 at II 2, and FIR on HyCUBE 4×4 at II 1. GEMV on ADRES 4×4 fails at II 1.
+- **Unsplit kernels:** the 3-accumulator MAC fails at routing on HyCUBE 4×4 (II 2). The whole gate fails to place its loads on HyCUBE 8×8 (II 3; 212 ops, 17 memory ops) and, with the custom ops, on gru 4×4 (II 3; 49 ops, 11 memory ops).
+- **ADRES 4×4:** `gru_mac1` (II 2), `gru_pre`, FIR and ATAX (II 3) all fail.
+- **Homogeneous `gru4h`** (every PE with the MAC and activation units): the 3-accumulator MAC maps at II 2 and passes, with a 2722-bit bitstream against gru 4×4's 2330.
+
+**ILP mappers** (`results/step3/attempts_ilp.md`, Gurobi WLS, 600 s each, at the ClusteredMapper's II):
+- **ILPHeuristicMapper:** maps `gru_mac1` at II 1 on both HyCUBEs, and both testbenches pass. It also maps GEMV, FIR and ATAX on both HyCUBEs, and GEMV and ATAX on gru 4×4. It fails on every other GRU kernel, and on FIR on gru 4×4.
+- **ILPMapper (exact):** maps GEMV and ATAX on HyCUBE 4×4, and times out on `gru_mac1` and FIR.
+- **Overall:** neither ILP mapper maps a GRU kernel that ClusteredMapper does not.
+
+### Rerun from a fresh clone
+```sh
+make setup             # once (see Step 0): venv, wmcgra-hw image, CGRA-ME build with cgra/cgra-me.patch
+make verify-step3      # 580 s on a 16-core node (results/step3/runtime.json)
+```
+Expected output ends with `verify-step3: PASS`. It needs no network: without a Gurobi license, the ILP rows are skipped with a notice (change 5). After changing `cgra/archs/`, `cgra/ops/` or the patch, rebuild CGRA-ME with `make setup-cgrame`.
+
+Regenerating the committed results:
+```sh
+scripts/hw.sh python3 cgra/map.py                                      # results/step3/mapping.{csv,md}, dfg/
+scripts/hw.sh python3 cgra/map.py --jobs-file cgra/attempts.yaml       # results/step3/attempts.{csv,md}
+scripts/hw.sh python3 cgra/map.py --jobs-file cgra/attempts_ilp.yaml   # results/step3/attempts_ilp.{csv,md} (Gurobi license)
+.venv/bin/python eval/analytical_model.py                              # results/step3/analytical.{json,md}
+```
+Each attempts file takes up to about 25 minutes on 16 cores, because failing mappings run to their 600 s timeout.
+
+### Pass criteria (spec §6 Step 3)
+`make verify-step3` passes when:
+- **Generated files:** `params/gen_params.py`, `cgra/ops/gen_ops.py` and `cgra/ops/gen_sched.py` outputs are up to date.
+- **Native C:** bit-exact with `golden.fixed` on every committed vector, block and closed-loop step, for all three kernel splits (`native_check.py`).
+- **Custom ops:** the ops' Verilog is bit-exact with the golden functions (`check_ops.py`).
+- **Mappings:** every mapping in `cgra/mappings.yaml` maps, and every GRU kernel's testbench passes.
+- **Regeneration:** a regenerated `mapping.csv` and the DFGs match the committed ones, ignoring mapping time (`map.py --check`).
+- **Analytical model:** `eval/analytical_model.py` runs.
+
+### Deviations from the spec
+Recorded in `docs/RSSM_team_plan.md` §10 where approved (changes 9 and 10); the rest are proposed in the Step 3 PR:
+- **Generic architecture (change 9):** HyCUBE, unmodified, at 4×4 and 8×8, plus ADRES where it maps (GEMV on the 4×4).
+- **Local storage (proposed):** CGRA-ME has no on-array memory primitive: memory ports are its only storage interface. The closest expressible form of "local storage for h_k and W_k" is more memory bandwidth next to the compute: memory ports on both sides of every row (eight on the 4×4, against HyCUBE's four).
+- **Kernel split (proposed):** the spec's example split is `gru_mac` + `gru_gate`. The whole gate maps on neither kind of array, so the generic arrays run five micro-kernels (11 runs per block) and the specialized array runs `gru_mac`, `gru_gate_r` and `gru_gate_h` (`attempts.md`). All splits are bit-exact natively.
+- **Testbench definition (proposed, extends change 4):**
+  - don't-care configuration bits are 0;
+  - RAM writes are accepted only while the array is enabled;
+  - the simulated array's configuration cells output 0 while it is in reset (see How it works).
+
+  The generic kernels (GEMV, FIR, ATAX) have no functional testbench: CGRA-ME's bundled DFGs come without a memory image, and the spec asks for testbenches "where supported".
+- **Mappers (proposed):** `mapping.csv` lists ClusteredMapper rows only. The ILP mappers ran with the Gurobi WLS license and are reported in `attempts_ilp.md`. ILPHeuristicMapper maps `gru_mac1` and the generic kernels, but its outcome is not reproducible with the same options: an exploratory rerun of `gru_mac1` on HyCUBE 4×4 failed. Listing it would make the regeneration check of `make verify-step3` flaky. The spec asks for one row per kernel × architecture × mapper.
+- **Clustering:** the `gru` jobs run ClusteredMapper with `cluster=false`, because TMPack does not support heterogeneous PEs.
+- **CGRA-ME patch:** three additions beside Step 0's ASHR fix:
+  - a fix for a use-after-free in `distributeConstants` (it crashed on the larger DFGs). It is a tool bug fix and applies to both arrays, like change 6;
+  - the `act16` and `rsat16` opcodes (used only by `gru`);
+  - the `gru` generator's registration.

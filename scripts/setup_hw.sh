@@ -24,7 +24,7 @@ docker)
   ;;
 singularity)
   sing=$(command -v singularity || command -v apptainer) \
-    || { echo "ERROR: singularity/apptainer not found (Lighthouse: source scripts/lighthouse_env.sh)" >&2; exit 1; }
+    || { echo "ERROR: singularity/apptainer not found (see scripts/cluster_env.sh)" >&2; exit 1; }
   command -v podman >/dev/null || { echo "ERROR: podman not found (needed to build the image)" >&2; exit 1; }
   if [ $force = 0 ] && [ -f "$WMCGRA_HW_SIF" ]; then
     echo "image $WMCGRA_HW_SIF already present"; exit 0

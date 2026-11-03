@@ -12,6 +12,15 @@ kernels:
   gru_gate:   {src: cgra/kernels/gru_gate/gru_gate.c, tb: gru}
   gru_gate_a: {src: cgra/kernels/gru_gate_a/gru_gate_a.c, tb: gru}
   gru_gate_b: {src: cgra/kernels/gru_gate_b/gru_gate_b.c, tb: gru}
+  gru_mac1:   {src: cgra/kernels/gru_mac1/gru_mac1.c, tb: gru}     # micro-kernel split
+  gru_pre:    {src: cgra/kernels/gru_pre/gru_pre.c, tb: gru}
+  gru_act:    {src: cgra/kernels/gru_act/gru_act.c, tb: gru}
+  gru_rc:     {src: cgra/kernels/gru_rc/gru_rc.c, tb: gru}
+  gru_blend:  {src: cgra/kernels/gru_blend/gru_blend.c, tb: gru}
+  # Specialized architecture: the same C with the custom-op markers lowered (cgra/lower_ops.py).
+  gru_gate_x:   {src: cgra/kernels/gru_gate/gru_gate.c, custom_ops: true, tb: gru, case: gru_gate}
+  gru_gate_a_x: {src: cgra/kernels/gru_gate_a/gru_gate_a.c, custom_ops: true, tb: gru, case: gru_gate_a}
+  gru_gate_b_x: {src: cgra/kernels/gru_gate_b/gru_gate_b.c, custom_ops: true, tb: gru, case: gru_gate_b}
   gemv:       {pregen: benchmarks/microbench/matrixmultiply/pre-gen-graph_loop.dot}  # sum += A[i][k] * B[k][j]
   fir:        {pregen: benchmarks/microbench/conv3/pre-gen-graph_loop.dot}           # 3-tap FIR
   atax:       {src: eval/generic_kernels/atax/atax.c}                                # y[j] += A[i][j] * t
@@ -21,6 +30,7 @@ archs:
   hycube8: {id: hycube, opts: "rows=8 cols=8"}
   adres4:  {id: adres, opts: "rows=4 cols=4"}
   adres8:  {id: adres, opts: "rows=8 cols=8"}
+  gru4:    {id: gru, opts: "rows=4 cols=4 mac_cols=1 act_cols=1"}   # specialized (cgra/archs/GruArch.cpp)
 
 jobs:
   - {kernel: gru_mac, arch: hycube8, mapper: ClusteredMapper, ii: 2}

@@ -6,8 +6,9 @@ Runs inside the wmcgra-hw container:
 The job list is cgra/mappings.yaml: one row of mapping.csv per kernel x architecture x mapper x II.
 For each job:
   1. the kernel's DFG: our C kernels go through CGRA-ME's C->DFG flow with the InstCombine-free
-     pipeline (results/step0/cgrame_capabilities.md §2); CGRA-ME's bundled benchmarks use their
-     shipped pre-generated DFG. DFGs are copied to results/step3/dfg/;
+     pipeline (results/step0/cgrame_capabilities.md §2); `custom_ops` kernels (specialized
+     architecture) are compiled with -DGRU_CUSTOM_OPS and lowered by cgra/lower_ops.py; CGRA-ME's
+     bundled benchmarks use their shipped pre-generated DFG. DFGs are copied to results/step3/dfg/;
   2. `cgrame ... -m MAPPER -i II -o mapping.dot` (ClusteredMapper is seeded and deterministic;
      the ILP mappers need a Gurobi license and are skipped with a notice without one, spec §10
      change 5);
@@ -67,10 +68,12 @@ def make_dfg(name, spec, dest):
   c = d / f'{name}.c'
   shutil.copy(src, c)
   inc = ['-I', str(src.parent), '-I', str(REPO / 'cgra' / 'kernels')]
+  if spec.get('custom_ops'):  # specialized architecture: macros -> markers -> act16/rsat16
+    inc.append('-DGRU_CUSTOM_OPS')
   lib = CGRAME_BUILD / 'build' / 'lib' / 'llvm-pass-dfggen.so'
   steps = [
       ['python3', str(CGRAME_BUILD / 'build' / 'script' / 'LoopParser.py'), c.name, f'{name}.tagged.c', f'{name}.tag'],
-      ['clang', '-O0', '-Xclang', '-disable-O0-optnone', '-fno-vectorize', '-fno-slp-vectorize',
+      ['clang', '-O0', '-Xclang', '-disable-O0-optnone', '-fno-discard-value-names', '-fno-vectorize', '-fno-slp-vectorize',
        '-fno-unroll-loops', *inc, '-emit-llvm', '-c', f'{name}.tagged.c', '-o', 'l0.bc'],
       ['opt', f'-passes={PIPELINE}', 'l0.bc', '-o', 'l1.bc'],
       ['opt', 'l1.bc', '-o', '/dev/null', '--load', str(lib), '--load-pass-plugin', str(lib),
@@ -79,7 +82,12 @@ def make_dfg(name, spec, dest):
   for i, cmd in enumerate(steps):
     if sh(cmd, d, d / f'step{i}.log') != 0:
       raise RuntimeError(f'DFG generation for {name} failed at step {i}: {(d / f"step{i}.log").read_text()[-500:]}')
-  shutil.copy(d / 'graph_loop.dot', dest)
+  if spec.get('custom_ops'):
+    r = subprocess.run(['python3', str(REPO / 'cgra' / 'lower_ops.py'), str(d / 'graph_loop.dot'), str(dest)],
+                       capture_output=True, text=True, check=True)
+    (dest.parent / 'lowered.txt').write_text(r.stdout)
+  else:
+    shutil.copy(d / 'graph_loop.dot', dest)
 
 
 MRRG_CLASSES = {'fu': 'alu', 'mem': 'mem', 'const': 'const', 'io': 'io'}
@@ -167,7 +175,8 @@ def run_job(job, specs):
   row['routing_util'] = round(used['routing'] / totals['routing'], 4) if totals['routing'] else ''
   (work / 'usage.json').write_text(json.dumps(dict(used=used, totals=totals), indent=1))
   if 'tb' in kspec and job.get('tb', True) and specs.get('_run_tb', True) and (work / 'rtl' / 'cgrame.v').is_file():
-    r = subprocess.run(['python3', str(REPO / 'tb' / 'cgra_kernel' / 'run_tb.py'), str(work), kname, str(ii)],
+    r = subprocess.run(['python3', str(REPO / 'tb' / 'cgra_kernel' / 'run_tb.py'), str(work),
+                        kspec.get('case', kname), str(ii)],
                        capture_output=True, text=True)
     try:
       res = json.loads(r.stdout.strip().splitlines()[-1])

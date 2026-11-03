@@ -53,7 +53,7 @@ cgra_memory:
   # 0 pre_r, 1 pre_c, 2 pre_u, 3 tanh(pre_r / 2), 4 tanh(pre_u / 2), 5 rc, 6 c.
   - {name: SCR,   base: 0x1A000, bytes: "8*0x100"}
 cgra_sum_stride: 0x200   # bytes between the running-sum arrays of the three gates (>= 4*(B+D+1) + pad)
-cgra_mac_dummy_blocks: 2 # D: leading dummy column blocks of the MAC kernels; they absorb the start-up
-                         # transients of CGRA-ME arrays (pipeline fill, first stored column); docs/WRITEUP.md
+cgra_mac_dummy_blocks: 1 # D: leading dummy column blocks of the MAC kernels; they absorb the pipeline-fill
+                         # transient of CGRA-ME arrays (an iteration issued twice); docs/WRITEUP.md
 cgra_pad_bytes: 0x40     # minimum free bytes before and after every region
 cgra_scr_slot: 0x100     # bytes per micro-kernel scratch slot (>= 2*(B+1) + pad)

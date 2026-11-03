@@ -153,7 +153,7 @@ def write_top(path, mems, ios, pin_values):
       f'  wire [{P_ - 1}:0] wreq;',
       f'  cgra_ram #(.PORTS({P_}), .BYTES({RAM_BYTES}), .SUM_LO(32\'h{P.CGRA_SUM:x}),',
       f'             .SUM_HI(32\'h{P.CGRA_SUM + 3 * P.CGRA_SUM_STRIDE:x})) ram (',
-      '    .clk(clk), .addr(addr), .wdata(wdata), .wreq(wreq), .rdata(rdata),',
+      '    .clk(clk), .en(cgra_enable & ~cgra_reset), .addr(addr), .wdata(wdata), .wreq(wreq), .rdata(rdata),',
       '    .stop_addr(stop_addr), .stop_seen(stop_seen), .dump(dump));',
       '  cgra_U0 cgra (',
       '    .CGRA_Clock(clk), .CGRA_Enable(cgra_enable), .CGRA_Reset(cgra_reset),',
@@ -192,7 +192,8 @@ def main():
                build_args=['-Wno-fatal', '-Wno-lint', '-Wno-style', '-Wno-MULTIDRIVEN'])
   res_json = sim / 'result.json'
   xml = runner.test(hdl_toplevel='kernel_top', test_module='test_cgra_kernel', build_dir=sim, test_dir=sim,
-                    plusargs=[f'+INIT_HEX={sim / "ram_init.hex"}', f'+DUMP_HEX={sim / "ram_dump.hex"}'],
+                    plusargs=[f'+INIT_HEX={sim / "ram_init.hex"}', f'+DUMP_HEX={sim / "ram_dump.hex"}',
+                              *os.environ.get('KTB_PLUSARGS', '').split()],
                     extra_env={'KTB_STOP_ADDR': str(CASES[kernel]['stop']), 'KTB_TAIL': str(8 * ii + 64),
                                'KTB_MAX_CYCLES': str(ITERS[kernel] * ii + 4000),
                                'KTB_RESULT_JSON': str(res_json), 'PYTHONPATH': str(TB)})

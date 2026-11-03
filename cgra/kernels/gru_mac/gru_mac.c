@@ -1,10 +1,9 @@
 // gru_mac: x_k . W_k for the three gates as running sums (Step 3; see ../gru_kernel.h).
 // One flattened loop over k = jj*B + i, jj = 0..B+D-1 (column jj - D; blocks jj < D = MAC_DUMMY are
 // dummies):   S_g += x[i] * W[i][g*B + jj - D];  S_g[jj] = S_g   (g = r, c, u)
-// so S_g[jr + D] - S_g[jr + D - 1] is output jr's accumulator. The dummy blocks absorb the start-up
-// transients of the array (an iteration issued twice while the pipeline fills only offsets every
-// S_g equally; the first stored column can be corrupted, docs/WRITEUP.md), and drain iterations
-// past the end write S_g[B + D ...] (pad). Sums wrap modulo 2^32; the differences are
+// so S_g[jr + D] - S_g[jr + D - 1] is output jr's accumulator. The dummy blocks absorb the pipeline-fill
+// transient of the array (an iteration issued twice while the pipeline fills only offsets every
+// S_g equally), and drain iterations past the end write S_g[B + D ...] (pad). Sums wrap modulo 2^32; the differences are
 // exact because every accumulator fits Q7.24.
 #include "../gru_kernel.h"
 

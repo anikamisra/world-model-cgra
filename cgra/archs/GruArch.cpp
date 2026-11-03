@@ -177,7 +177,9 @@ std::unique_ptr<CGRA> UserArchs::createGruArch(const ConfigStore& args) {
   const int mac_cols = args.getInt("mac_cols");
   const int act_cols = args.getInt("act_cols");
   if (rows < 2 || cols < 2) throw cgrame_error("gru arch needs rows, cols >= 2");
-  if (mac_cols + act_cols > cols) throw cgrame_error("gru arch: mac_cols + act_cols > cols");
+  if (mac_cols > cols || act_cols > cols) throw cgrame_error("gru arch: mac_cols and act_cols must be <= cols");
+  // The MAC columns (left) and activation columns (right) may overlap: mac_cols = act_cols = cols
+  // gives a homogeneous array where every PE has both units.
   const int SIZE = 32;
   enum { N = 0, E = 1, S = 2, W = 3 };
 

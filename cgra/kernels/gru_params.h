@@ -61,7 +61,7 @@
 #define GRU_CGRA_SUM_STRIDE 512  // bytes between the three running-sum arrays
 #define GRU_CGRA_SCR_SLOT 256  // bytes per micro-kernel scratch slot
 #define GRU_CGRA_MEM_BYTES 108608  // CGRA byte address space used
-#define GRU_MAC_DUMMY 2  // leading dummy column blocks of the MAC kernels
-#define GRU_MAC_ITERS 4224  // MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B
+#define GRU_MAC_DUMMY 1  // leading dummy column blocks of the MAC kernels
+#define GRU_MAC_ITERS 4160  // MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B
 #define GRU_GATE_ITERS 65  // gate-kernel iterations: a dummy, then B outputs
 #endif

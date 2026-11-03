@@ -8,6 +8,10 @@
 // reads every cycle; writes from several ports in one cycle are applied in port order.
 // The memory is initialised from INIT_HEX (one byte per line) and written to DUMP_HEX when `dump`
 // rises. `stop_seen` latches when any port writes STOP_ADDR (the first drain store).
+// Writes are accepted only while `en` is high (the array enabled and out of reset): the memory
+// ports' write requests are configuration bits, so they toggle while the bitstream shifts through
+// the scan chain, and those stray writes would corrupt memory. A memory system around a CGRA-ME
+// array must gate them the same way (Step 4).
 `default_nettype none
 module cgra_ram #(
   parameter int PORTS = 4,
@@ -16,6 +20,7 @@ module cgra_ram #(
   parameter logic [31:0] SUM_HI = 32'h0
 ) (
   input  wire                    clk,
+  input  wire                    en,
   input  wire [PORTS-1:0][31:0]  addr,
   input  wire [PORTS-1:0][31:0]  wdata,
   input  wire [PORTS-1:0]        wreq,
@@ -46,7 +51,7 @@ module cgra_ram #(
       else               rdata[p] <= {{16{mem[a + 1][7]}}, mem[a + 1], mem[a]};
     end
     for (int p = 0; p < PORTS; p++) begin
-      if (wreq[p]) begin
+      if (en && wreq[p]) begin
         logic [AW-1:0] a;
         a = addr[p][AW-1:0];
         mem[a] <= wdata[p][7:0];
@@ -61,5 +66,18 @@ module cgra_ram #(
   end
 
   always @(posedge dump) $writememh(dump_hex, mem);
+
+  // Optional trace for debugging (+TRACE_LO=<cycle> +TRACE_HI=<cycle>): every port, every cycle.
+  int unsigned cycle = 0, trace_lo = 0, trace_hi = 0;
+  initial begin
+    if (!$value$plusargs("TRACE_LO=%d", trace_lo)) trace_lo = 0;
+    if (!$value$plusargs("TRACE_HI=%d", trace_hi)) trace_hi = 0;
+  end
+  always @(posedge clk) begin
+    cycle <= cycle + 1;
+    if (cycle >= trace_lo && cycle < trace_hi)
+      for (int p = 0; p < PORTS; p++)
+        $display("T %0d p%0d a=%h w=%0d wd=%h rd=%h", cycle, p, addr[p], wreq[p], wdata[p], rdata[p]);
+  end
 endmodule
 `default_nettype wire

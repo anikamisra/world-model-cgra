@@ -599,7 +599,7 @@ A configuration persists across steps, so a step whose first kernel is the one l
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0); after changing cgra/ops/ or the patch: make setup-cgrame
-make verify-step4      # wall time in results/step4/runtime.json
+make verify-step4      # 656 s on a 16-core node (results/step4/runtime.json)
 ```
 Expected output ends with `verify-step4: PASS`. `rtl/gen_rtl.py --check` re-maps every scheduled kernel; the slowest takes about 9 minutes. To regenerate `rtl/generated/` after changing a mapping: `scripts/hw.sh python3 rtl/gen_rtl.py`.
 

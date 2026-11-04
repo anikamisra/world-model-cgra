@@ -23,7 +23,7 @@ WAIVERS = 'rtl/lint.vlt'
 
 def sources(arch):
   return ['rtl/gru_params_pkg.sv', f'rtl/generated/{arch}/gru_cgra_cfg_pkg.sv', f'rtl/generated/{arch}/cgrame.v',
-          f'rtl/generated/{arch}/gru_array.sv', 'rtl/gru_scratchpad.sv', 'rtl/gru_block.sv']
+          f'rtl/generated/{arch}/gru_array.sv', 'rtl/gru_scratchpad.sv', 'rtl/gru_cfg_rom.sv', 'rtl/gru_block.sv']
 
 
 def lint(arch, waivers):

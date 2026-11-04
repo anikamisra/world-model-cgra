@@ -5,7 +5,7 @@
  "rows": [
   {
    "arch": "gru4",
-   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/gru4/gru_cgra_cfg_pkg.sv rtl/generated/gru4/cgrame.v rtl/generated/gru4/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_block.sv",
+   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/gru4/gru_cgra_cfg_pkg.sv rtl/generated/gru4/cgrame.v rtl/generated/gru4/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_cfg_rom.sv rtl/gru_block.sv",
    "warnings": 0,
    "remaining": {},
    "waived": {
@@ -21,7 +21,7 @@
   },
   {
    "arch": "hycube4",
-   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/hycube4/gru_cgra_cfg_pkg.sv rtl/generated/hycube4/cgrame.v rtl/generated/hycube4/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_block.sv",
+   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/hycube4/gru_cgra_cfg_pkg.sv rtl/generated/hycube4/cgrame.v rtl/generated/hycube4/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_cfg_rom.sv rtl/gru_block.sv",
    "warnings": 0,
    "remaining": {},
    "waived": {
@@ -37,7 +37,7 @@
   },
   {
    "arch": "hycube8",
-   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/hycube8/gru_cgra_cfg_pkg.sv rtl/generated/hycube8/cgrame.v rtl/generated/hycube8/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_block.sv",
+   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/hycube8/gru_cgra_cfg_pkg.sv rtl/generated/hycube8/cgrame.v rtl/generated/hycube8/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_cfg_rom.sv rtl/gru_block.sv",
    "warnings": 0,
    "remaining": {},
    "waived": {

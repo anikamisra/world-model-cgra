@@ -2,7 +2,7 @@
 // A constants package: users import only what they need, so unused parameters are expected.
 /* verilator lint_off UNUSEDPARAM */
 package gru_params_pkg;
-  localparam string PRESET = "size1m";  // DreamerV3 size preset
+  localparam PRESET = "size1m";  // DreamerV3 size preset (untyped: Yosys has no string type)
   localparam int DETER = 512;  // deterministic state size
   localparam int BLOCKS = 8;  // GRU blocks
   localparam int B = 64;  // block size
@@ -22,7 +22,7 @@ package gru_params_pkg;
   localparam int ACC2PRE_SHIFT = 13;  // accumulator -> pre-activation (rounded)
   localparam int RC_SHIFT = 15;  // r * c_pre -> Q4.11 (rounded)
   localparam int BLEND_SHIFT = 15;  // u * (c - h) -> Q0.15 (rounded)
-  localparam real UPDATE_BIAS_OFFSET = -1.0;  // folded into the update bias before quantizing
+  localparam UPDATE_BIAS_OFFSET = -1.0;  // folded into the update bias before quantizing (untyped real: Yosys has no real type)
   localparam int TANH_SEGMENTS = 128;  // piecewise-linear segments over [0, 8)
   localparam int TANH_SEG_SHIFT = 7;  // segment index = |x| >> TANH_SEG_SHIFT (Q4.11 input)
   localparam int TANH_OFF_MASK = 127;  // offset within a segment

@@ -141,7 +141,7 @@
       "wire [6:0] off = mag_in[6:0];",
       "wire [6:0] idx = seg[6:0];",
       "wire [31:0] prod = ts[idx] * off;",
-      "wire [31:0] interp = tb[idx] + ((prod + 32'd1024) >> 11);",
+      "wire [31:0] interp = {16'd0, tb[idx]} + ((prod + 32'd1024) >> 11);",
       "wire [31:0] mag = (seg >= 17'd128) ? 32'd32767 : ((interp > 32'd32767) ? 32'd32767 : interp);",
       "wire signed [31:0] y = t[16] ? -$signed(mag) : $signed(mag);        // tanh(t), Q0.15",
       "wire signed [31:0] s = ((y + 32'sd1) >>> 1) + 32'sd16384;",

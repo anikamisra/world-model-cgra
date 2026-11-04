@@ -1,0 +1,67 @@
+{
+ "arch": "gru4",
+ "arch_opts": "gru rows=4 cols=4 mac_cols=1 act_cols=1",
+ "contexts": 3,
+ "cfg_bits": 3494,
+ "cgrame_v_from": "gru_gate_r_x__gru4__ClusteredMapper__ii3__clusterfalse",
+ "kernels": [
+  {
+   "kernel": "gru_mac",
+   "ii": 2,
+   "job": "gru_mac__gru4__ClusteredMapper__ii2__clusterfalse",
+   "cfg_sha256": "bfa70fa5d4149c3bb74c9873fa731249e9399d686922700f39dcdfab580de8bb"
+  },
+  {
+   "kernel": "gru_gate_r_x",
+   "ii": 3,
+   "job": "gru_gate_r_x__gru4__ClusteredMapper__ii3__clusterfalse",
+   "cfg_sha256": "e6fcc3ea3287c4e89a4a8bf40cbdc45362f1b35f2b6200e659329be7b672eb49"
+  },
+  {
+   "kernel": "gru_gate_h_x",
+   "ii": 2,
+   "job": "gru_gate_h_x__gru4__ClusteredMapper__ii2__clusterfalse",
+   "cfg_sha256": "b7c72dd41718616d13dd08af5ef7e90240ec3d0a5e46189de37f4f621237329b"
+  }
+ ],
+ "runs": [
+  {
+   "kernel": "gru_mac",
+   "args": {},
+   "drain": 103684,
+   "tail": 80
+  },
+  {
+   "kernel": "gru_gate_r_x",
+   "args": {},
+   "drain": 104576,
+   "tail": 88
+  },
+  {
+   "kernel": "gru_gate_h_x",
+   "args": {},
+   "drain": 100480,
+   "tail": 80
+  }
+ ],
+ "memory_ports": [
+  "mem_0",
+  "mem_1",
+  "mem_2",
+  "mem_3",
+  "mem_right_0",
+  "mem_right_1",
+  "mem_right_2",
+  "mem_right_3"
+ ],
+ "io_pins": [
+  "io_bottom_0",
+  "io_bottom_1",
+  "io_bottom_2",
+  "io_bottom_3",
+  "io_top_0",
+  "io_top_1",
+  "io_top_2",
+  "io_top_3"
+ ]
+}

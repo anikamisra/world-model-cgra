@@ -1,4 +1,4 @@
-# Handoff: state of the project (updated 2026-11-03)
+# Handoff: state of the project (updated 2026-11-03, Step 4)
 
 For a new Claude Code session. The project now runs on the UMich ARC Lighthouse server (moved from the Mac on 2026-11-02). The authoritative documents:
 - **The process:** `prompt.md` (outside the repo, next to it). The core rules are summarized below.
@@ -26,7 +26,8 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 ## Status
 - Steps 0 and 1: merged into `Chris` (PRs #1, #2), re-verified on Lighthouse in the Step 2 PR.
 - Step 2: merged into `Chris` (PR #3).
-- Step 3: done on branch `step-3-mapping`, PR into `Chris` (see the PR for review state and its open questions). The next step is Step 4 (RTL integration), once that PR is merged.
+- Step 3: merged into `Chris` (PR #4); its review approved changes 11–14 (§10).
+- Step 4: done on branch `step-4-rtl`, PR into `Chris` (see the PR for review state and its open questions). The next step is Step 5 (verification and evaluation), once that PR is merged.
 
 ## Working on Lighthouse
 - **SLURM:** the user's commands are in `~/Documents/lighthouse_cmds.md` (account and partition `ramanvr`).

@@ -93,6 +93,8 @@ def derive(cfg):
   slot = cfg['cgra_scr_slot']
   assert slot >= 2 * (B + 1) + pad, 'scratch slots need B + 1 entries plus pad'
   c.append(('CGRA_SCR_SLOT', slot, 'bytes per micro-kernel scratch slot'))
+  c.append(('CGRA_PAD_BYTES', pad, 'free bytes before and after every CGRA region'))
+  c.append(('CGRA_MEM_LO', regions[0][0] - pad, 'lowest CGRA byte address the kernels touch (first region - pad)'))
   c.append(('CGRA_MEM_BYTES', regions[-1][0] + regions[-1][1] + pad, 'CGRA byte address space used'))
   c.append(('MAC_DUMMY', dummy, 'leading dummy column blocks of the MAC kernels'))
   c.append(('MAC_ITERS', (B + dummy) * B, 'MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B'))

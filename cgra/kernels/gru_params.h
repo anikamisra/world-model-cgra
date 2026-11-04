@@ -58,6 +58,8 @@
 #define GRU_CGRA_SCR_BYTES 2048  // bytes of SCR
 #define GRU_CGRA_SUM_STRIDE 512  // bytes between the three running-sum arrays
 #define GRU_CGRA_SCR_SLOT 256  // bytes per micro-kernel scratch slot
+#define GRU_CGRA_PAD_BYTES 64  // free bytes before and after every CGRA region
+#define GRU_CGRA_MEM_LO 65472  // lowest CGRA byte address the kernels touch (first region - pad)
 #define GRU_CGRA_MEM_BYTES 108608  // CGRA byte address space used
 #define GRU_MAC_DUMMY 1  // leading dummy column blocks of the MAC kernels
 #define GRU_MAC_ITERS 4160  // MAC kernel iterations: MAC_DUMMY dummy column blocks, then B columns of B

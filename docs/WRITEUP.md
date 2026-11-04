@@ -690,7 +690,7 @@ The RTL's cycles are accounted for exactly (residual 0): configuration loads (lo
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0); includes make setup-pdk (the Nangate45 liberty, needs network once)
-make verify-step5      # wall time in results/step5/runtime.json
+make verify-step5      # 307 s on a 16-core node (results/step5/runtime.json)
 ```
 Expected output ends with `verify-step5: PASS`. It re-runs the block-0 regression, the cycle counts and the synthesis, and checks that `regression.json`, `cycles.csv` and `synth.json` are byte-identical to the committed ones. It then regenerates the plots. The 8-block regression (`results/step5/regression_8blocks_<arch>.md`) runs per array:
 ```sh

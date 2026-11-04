@@ -38,14 +38,15 @@
         "gru_rc": 2194,
         "gru_blend": 3291
       },
+      "chain_bits": 5483,
       "block_kernel_cycles": 14170,
       "block_measured_cycles": 14361,
-      "block_config_cycles": 19744,
-      "block_total_cycles": 33914,
+      "block_config_cycles": 32898,
+      "block_total_cycles": 47068,
       "step_kernel_cycles": 113360,
-      "step_total_cycles": 271312,
+      "step_total_cycles": 376544,
       "rollout_kernel_cycles": 1700400,
-      "rollout_total_cycles": 4069680,
+      "rollout_total_cycles": 5648160,
       "size12m_block_kernel_cycles": 204058,
       "speedup_vs_hycube4": {
         "step_kernel": 1.0,
@@ -90,18 +91,19 @@
         "gru_rc": 4289,
         "gru_blend": 8578
       },
+      "chain_bits": 8577,
       "block_kernel_cycles": 13260,
       "block_measured_cycles": 13479,
-      "block_config_cycles": 38601,
-      "block_total_cycles": 51861,
+      "block_config_cycles": 51462,
+      "block_total_cycles": 64722,
       "step_kernel_cycles": 106080,
-      "step_total_cycles": 414888,
+      "step_total_cycles": 517776,
       "rollout_kernel_cycles": 1591200,
-      "rollout_total_cycles": 6223320,
+      "rollout_total_cycles": 7766640,
       "size12m_block_kernel_cycles": 200460,
       "speedup_vs_hycube4": {
         "step_kernel": 1.07,
-        "step_total": 0.65,
+        "step_total": 0.73,
         "size12m_block_kernel": 1.02
       }
     },
@@ -127,18 +129,19 @@
         "gru_gate_r_x": 3495,
         "gru_gate_h_x": 2330
       },
+      "chain_bits": 3494,
       "block_kernel_cycles": 8645,
       "block_measured_cycles": 8673,
-      "block_config_cycles": 8155,
-      "block_total_cycles": 16800,
+      "block_config_cycles": 10482,
+      "block_total_cycles": 19127,
       "step_kernel_cycles": 69160,
-      "step_total_cycles": 134400,
+      "step_total_cycles": 153016,
       "rollout_kernel_cycles": 1037400,
-      "rollout_total_cycles": 2016000,
+      "rollout_total_cycles": 2295240,
       "size12m_block_kernel_cycles": 198661,
       "speedup_vs_hycube4": {
         "step_kernel": 1.64,
-        "step_total": 2.02,
+        "step_total": 2.46,
         "size12m_block_kernel": 1.03
       }
     }

@@ -8,7 +8,7 @@ SHELL := bash
 PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 submodules setup-python setup-hw setup-cgrame check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 _verify-step5 submodules setup-python setup-hw setup-cgrame setup-pdk check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -18,7 +18,7 @@ TIMEIT = python3 scripts/timeit.py
 setup:
 	$(TIMEIT) results/step0/runtime.json setup -- $(MAKE) --no-print-directory _setup
 
-_setup: submodules setup-python setup-hw setup-cgrame
+_setup: submodules setup-python setup-hw setup-cgrame setup-pdk
 
 submodules:
 	git submodule update --init --recursive
@@ -32,6 +32,10 @@ setup-hw:
 
 setup-cgrame: setup-hw
 	$(HW) scripts/setup_cgrame.sh
+
+# Standard-cell library for the Step 5 synthesis (Nangate45 liberty, pinned and SHA256-checked).
+setup-pdk:
+	scripts/setup_pdk.sh
 
 # Tool inventory (host and container). Home directory is abbreviated to ~ in the saved copy.
 check-env:
@@ -105,8 +109,22 @@ _verify-step4:
 	$(HW) python3 tb/gru_block/run_smoke.py
 	@echo "verify-step4: PASS"
 
+# ---- Step 5: verification and evaluation (needs make setup-pdk for the synthesis library) ----
+verify-step5:
+	$(TIMEIT) results/step5/runtime.json verify-step5 -- $(MAKE) --no-print-directory _verify-step5
+
+_verify-step5:
+	@# The regression passes on every array (block 0, every committed vector file).
+	$(HW) python3 tb/gru_block/run_regression.py
+	$(PY) eval/cycles.py
+	$(HW) python3 eval/synth.py
+	@# Cycle counts and synthesized areas reproduce exactly (same tool versions: the wmcgra-hw image).
+	git diff --exit-code -- results/step5/regression.json results/step5/cycles.csv results/step5/synth.json
+	$(PY) eval/plots.py
+	@echo "verify-step5: PASS"
+
 # ---- later steps: implemented by their own PRs ----
-verify-step5 verify-step6:
+verify-step6:
 	@echo "$@: not implemented yet"; exit 1
 
 reproduce-fast:

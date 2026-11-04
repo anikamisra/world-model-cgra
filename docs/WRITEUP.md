@@ -8,7 +8,7 @@ Living document. Each step's PR adds or updates its own section. The spec is `do
 - Step 2: Workload, vectors, accuracy report, baselines
 - Step 3: CGRA kernels and mapping
 - Step 4: RTL integration
-- Step 5: Verification and evaluation (pending)
+- Step 5: Verification and evaluation
 - Step 6: Write-up and one-command reproduction (pending)
 
 ---
@@ -459,15 +459,15 @@ The generic-kernel set maps on both kinds of array (`mapping.md`):
 - **HyCUBE 8×8 and gru 4×4:** all three at II 1.
 - **ADRES 4×4:** GEMV at II 2.
 
-**Analytical model** (`results/step3/analytical.md`), cycles:
+**Analytical model** (`results/step3/analytical.md`), cycles. Since Step 5 (Step 4 review), each configuration load costs the shared array's whole scan chain (Step 4), not the kernel's own bitstream; the configuration columns below are the updated model.
 
 | Array | Kernel runs / config loads per block | Block: kernel (measured) | Block: config | Full step: kernel | Full step: with config | 15-step rollout: with config | size12m block: kernel |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HyCUBE 4×4 | 11 / 6 | 14170 (14361) | 19744 | 113360 | 271312 | 4069680 | 204058 |
-| HyCUBE 8×8 | 11 / 6 | 13260 (13479) | 38601 | 106080 | 414888 | 6223320 | 200460 |
-| gru 4×4 | 3 / 3 | 8645 (8673) | 8155 | 69160 | 134400 | 2016000 | 198661 |
+| HyCUBE 4×4 | 11 / 6 | 14170 (14361) | 32898 | 113360 | 376544 | 5648160 | 204058 |
+| HyCUBE 8×8 | 11 / 6 | 13260 (13479) | 51462 | 106080 | 517776 | 7766640 | 200460 |
+| gru 4×4 | 3 / 3 | 8645 (8673) | 10482 | 69160 | 153016 | 2295240 | 198661 |
 
-Against HyCUBE 4×4, the same-size specialized array is 1.64× faster per full step in kernel cycles and 2.02× faster with configuration loads. HyCUBE 8×8 is 1.07× faster in kernel cycles but 0.65× with configuration loads (`analytical.md`). In summary:
+Against HyCUBE 4×4, the same-size specialized array is 1.64× faster per full step in kernel cycles and 2.46× faster with configuration loads. HyCUBE 8×8 is 1.07× faster in kernel cycles but 0.73× with configuration loads (`analytical.md`). In summary:
 - **The MAC dominates:** the generic arrays run one gate's dot products per iteration at II 1. The specialized array's fused MAC PEs run all three per iteration at II 2.
 - **Configuration loads are as large as the computation:** the micro-kernel split needs six scan-chain loads per block. The specialized array's custom ops fit the gate into two kernels, so it needs three loads, with smaller bitstreams.
 - **The larger generic array doesn't help:** it lowers the gate kernels' II, but its bitstreams are larger (4289 against 1097 bits for `gru_mac1` at II 1).
@@ -617,3 +617,96 @@ The Step 3 review approvals are recorded in `docs/RSSM_team_plan.md` §10 (chang
 - **Sequencing:** the spec's controller "sequences the MAC and gating phases over j". With CGRA-ME a kernel loops over its whole iteration space by itself. So the controller sequences kernel runs, and detects each run's end by its drain-marker store plus a fixed tail.
 - **Scratchpad ports:** CGRA-ME's memory model lets every memory port reach the whole memory in every cycle. The scratchpad is therefore a behavioural multi-ported memory: 4 array ports plus the host on HyCUBE 4×4, and 8 plus the host on the other two.
 - **Parameter B:** fixed by the generated configurations; any other value is an elaboration error.
+
+---
+
+## Step 5: Verification and evaluation
+
+### What and why
+Step 5 produces the report's results on the Step 4 RTL:
+- **Verification:** a regression over every committed vector file;
+- **Cycles:** cycle counts against the analytical model;
+- **Synthesis:** standard-cell area and a timing bound;
+- **Comparisons:** the comparisons the spec asks for.
+
+The three arrays are HyCUBE 4×4 and 8×8 (generic) and gru 4×4 (specialized).
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `tb/gru_block/run_regression.py`, `tb/gru_block/gru_block_tb.sv` | cocotb regression of `gru_block` on every array → `results/step5/regression.{json,md}` |
+| `eval/cycles.py` | RTL cycles per block step against the analytical model, with a breakdown → `results/step5/cycles.{csv,md}` |
+| `eval/synth.py` | Yosys + Nangate45 area and timing bound per array → `results/step5/synth.{json,md}` |
+| `eval/plots.py` | `results/step5/{cycles,area,generic_kernels}.png` and `results/step5/summary.md` |
+| `scripts/setup_pdk.sh` | The Nangate45 liberty (OpenROAD-flow-scripts, pinned commit, SHA256-checked), `make setup-pdk` |
+| `rtl/gru_cfg_rom.sv` | The configuration memory, split out of `gru_block.sv` so the synthesis reports it as ROM |
+
+### How it works
+**Regression.**
+- **Inputs:** every committed vector file (8 directed, 20 imagine, 10 observe) on every array, block 0. `golden/npz2hex.py` writes the hex files, with expected h from the closed-loop golden model.
+- **Protocol:** each file runs as one rollout. The host loads the tanh table, W, b and h0 once, then per step writes x, pulses `start`, waits for `done` and compares all 64 h words. h is never rewritten (§3.4).
+- **Speed:** the clock is generated in the simulator (`gru_block_tb.sv`, Verilator `--timing`), so cocotb only wakes for host transfers and `done`.
+
+**Cycles.** The RTL's start-to-done count of every regression step is compared with the analytical model. As approved in the Step 4 review, the model now charges every configuration load the shared array's whole scan chain. The difference is broken down into configuration loads, kernel runs and the controller's per-run overhead.
+
+**Synthesis** (`eval/synth.py`):
+- **Tools:** Yosys 0.33 with ABC and the Nangate45 typical-corner library.
+- **What is synthesized:** CGRA-ME's array (each PE, memory port and IO type kept as a module and timed whole) and the controller. The scratchpad (SRAM) and the configuration memory (ROM) are reported by size, not synthesized (Step 4 review).
+- **Area:** standard cells only, with no wiring, placement or clock tree.
+- **Timing:** ABC's longest path inside one module. This is a lower bound on the clock period, because HyCUBE-style routing can pass through several PEs' crossbars in one cycle.
+- **Power:** not measured; no power flow is installed (Step 5 decision).
+
+To be readable by Yosys 0.33, the RTL keeps to the SystemVerilog subset it reads: flat vectors, no `import`, no `return`, untyped string parameters. Verilator lint, the Step 4 checks and the regression all pass on the same files.
+
+### Results
+**Regression** (`results/step5/regression.md`, block 0): bit-exact on every array. 38 vector files, 332 block-steps and 21,248 h words per array, 0 mismatches. Each array's start-to-done count is the same in every step: HyCUBE 4×4 48235, HyCUBE 8×8 65791, gru 4×4 19413 cycles. All 8 blocks (`results/step5/regression_8blocks_{gru4,hycube4,hycube8}.md`): 304 file-block runs, 2,656 block-steps and 169,984 h words per array, 0 mismatches on every array.
+
+**Cycles** (`results/step5/cycles.md`), per block step:
+
+| Array | RTL: start to done | Model: kernel + config | RTL / model | RTL with host transfers | Full step (8 blocks) | 15-step rollout |
+| --- | --- | --- | --- | --- | --- | --- |
+| HyCUBE 4×4 | 48235 | 14170 + 32898 = 47068 | 1.025 | 48363 | 386904 | 5803560 |
+| HyCUBE 8×8 | 65791 | 13260 + 51462 = 64722 | 1.016 | 65919 | 527352 | 7910280 |
+| gru 4×4 | 19413 | 8645 + 10482 = 19127 | 1.015 | 19541 | 156328 | 2344920 |
+
+The RTL's cycles are accounted for exactly (residual 0): configuration loads (loads × chain bits), plus each run's Step 3 testbench cycles, plus a per-run overhead of II + the drain tail + one stop cycle. The model omits the pipeline fill and the drain tails, so it underestimates the RTL by 1.5–2.5%. Configuration loads take 68.2% (HyCUBE 4×4) and 78.2% (HyCUBE 8×8) of the generic arrays' block step, and 54.0% of gru's (`cycles.md`, `cycles.png`).
+
+**Synthesis** (`results/step5/synth.md`, Nangate45, standard cells only):
+
+| Array | Array (um²) | Controller (um²) | Slowest module path (ps) | Scratchpad (SRAM) | Configuration memory (ROM) |
+| --- | --- | --- | --- | --- | --- |
+| HyCUBE 4×4 | 170162 | 750 | 2311 (PE) | 43136 B, 5 ports | 27415 bits |
+| HyCUBE 8×8 | 578626 | 845 | 1715 (PE) | 43136 B, 9 ports | 42885 bits |
+| gru 4×4 | 186245 | 650 | 3535 (MAC PE) | 43136 B, 9 ports | 10482 bits |
+
+**Comparisons** (`results/step5/summary.md`; plots `cycles.png`, `area.png`, `generic_kernels.png`):
+- **GRU step, gru 4×4 vs HyCUBE 4×4:** 2.47× fewer cycles per block step (with host transfers) for 186,895 against 170,912 µm² of logic. Area × cycles is 0.44 of HyCUBE 4×4's.
+- **Cycle time:** the fused multiply-add lengthens gru's slowest PE path from 2311 to 3535 ps. At those bounds, area × time is 0.68 of HyCUBE 4×4's, so gru still wins, by less than its cycle count suggests.
+- **HyCUBE 8×8:** 579,471 µm² of logic, and 0.73× the 4×4's speed per block step. Its larger bitstreams cost more configuration cycles than its lower IIs save.
+- **Generic kernels:** GEMV, FIR and ATAX run at II 1 on HyCUBE 8×8 and gru 4×4. On HyCUBE 4×4 FIR needs II 2. gru's extra memory ports and PEs do not cost the generic kernels any II.
+- **Reference platforms** (different platform, float32, `results/step2/baseline.md`): the Xeon takes 9.57 µs per block step at batch 1, and the H100 37.8 µs (0.045 µs per sample at batch 1,024). One CGRA array at its timing bound needs at least 69.1 µs (gru 4×4) or 111.8 µs (HyCUBE 4×4). It runs one block step at a time with configuration reloads; its advantage would have to come from area and energy, and energy is not measured.
+- **Power and energy:** not measured.
+
+### Rerun from a fresh clone
+```sh
+make setup             # once (see Step 0); includes make setup-pdk (the Nangate45 liberty, needs network once)
+make verify-step5      # wall time in results/step5/runtime.json
+```
+Expected output ends with `verify-step5: PASS`. It re-runs the block-0 regression, the cycle counts and the synthesis, and checks that `regression.json`, `cycles.csv` and `synth.json` are byte-identical to the committed ones. It then regenerates the plots. The 8-block regression (`results/step5/regression_8blocks_<arch>.md`) runs per array:
+```sh
+scripts/hw.sh python3 tb/gru_block/run_regression.py --arch gru4 --blocks 0 1 2 3 4 5 6 7 --out regression_8blocks_gru4
+```
+
+### Pass criteria (spec §6 Step 5)
+`make verify-step5` passes when:
+- **Regression:** passes on every array (block 0, every committed vector file).
+- **Cycle counts:** `regression.json` and `cycles.csv` reproduce exactly.
+- **Synthesis:** the areas (`synth.json`) reproduce, with the same tool versions (the `wmcgra-hw` image, the pinned liberty).
+- **Plots:** regenerate.
+
+### Deviations from the spec
+- **Arrays:** all three are evaluated (the generic baseline has two sizes).
+- **Synthesis scope (Step 4 review):** the array and the controller are synthesized. The scratchpad is reported as SRAM, and so is the configuration memory (`rtl/gru_cfg_rom.sv`): as logic, its constant-indexed read did not finish synthesizing on HyCUBE 4×4 within a 30-minute job.
+- **Timing:** without a static timing analyzer, the timing figure is ABC's longest path inside one module, a lower bound on the clock period. Paths that cross several PEs in one cycle are not included.
+- **Power:** not measured, as the spec allows when no power flow is available (Step 5 decision).
+- **RTL style:** the Step 4 RTL was rewritten into the SystemVerilog subset Yosys 0.33 reads: flat vectors, no `import`, no `return`, untyped string parameters, and the configuration memory as its own module. The behavior is unchanged; the Step 4 checks and the regression pass on the rewritten files.

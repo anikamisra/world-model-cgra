@@ -139,6 +139,9 @@ def render(d):
         '- Kernel schedule of one block step, with each kernel\'s II (`rtl/generated/<arch>/manifest.json`):']
   L += [f'  - {NAME[a]}: {schedule(man[a])}.' for a in ARCHS]
   F = m['facts']
+  P = m['place']
+  ucount = lambda v, unit=None, op=None: sum(1 for c in v['cells'].values() for _, u, o in c['ops']  # noqa: E731
+                                             if (unit is None or u == unit) and (op is None or o == op))
   L += [f"- HyCUBE 4×4 against gru 4×4 (`rtl/generated/<arch>/manifest.json`): both have {F['hycube4']['pes']} PEs with an ALU, "
         "registers and a crossbar to the N, E, S and W neighbours. HyCUBE has "
         f"{F['hycube4']['mem']} memory ports (left column) and {F['hycube4']['io']} IO pins; a multiply-add takes two ALU "
@@ -150,6 +153,13 @@ def render(d):
         f"PEs and {F['hycube8']['mem']} memory ports.",
         f"- The C kernels are bit-exact with the golden model natively in all 3 splits: {nat['micro']['block_steps']:,} "
         f"block steps each, {sum(nat[s]['mismatched'] for s in nat)} mismatches (`results/step3/native_check.json`).",
+        "- Placement (`results/step3/placement.json`): on gru 4×4, `act16` and `rsat16` run only on the right-column ACT "
+        f"PEs ({ucount(P['gru4']['gru_gate_r_x'], 'ACT')} in `gru_gate_r_x`, {ucount(P['gru4']['gru_gate_h_x'], 'ACT')} in "
+        f"`gru_gate_h_x`); {ucount(P['gru4']['gru_mac'], 'MUL', 'mul')} of `gru_mac`'s {ucount(P['gru4']['gru_mac'], op='mul')} "
+        "multiplies runs on a MAC PE's multiplier (ClusteredMapper puts the rest on ALUs, which multiply too); `gru_mac`'s "
+        f"{ucount(P['gru4']['gru_mac'], op='load')} loads and {ucount(P['gru4']['gru_mac'], op='store')} stores per iteration use "
+        f"{P['gru4']['gru_mac']['summary']['mem_ports_used']} of its 8 memory ports. On HyCUBE 4×4 every op is an ALU op: "
+        f"`gru_act` is {P['hycube4']['gru_act']['summary']['ops']} ops at II {P['hycube4']['gru_act']['ii']}.",
         f"- Each GRU mapping is simulated on CGRA-ME's own RTL with its own bitstream: "
         f"{sum(r['testbench'] == 'PASS' for r in m['gru_maps'])} of {len(m['gru_maps'])} pass (`results/step3/mapping.csv`).", '']
 

@@ -92,6 +92,8 @@ _verify-step3:
 	@# Every listed mapping is regenerated: it maps, its testbench passes, and mapping.csv and the
 	@# DFGs match the committed ones (map time ignored). Wall time: results/step3/runtime.json.
 	$(HW) python3 cgra/map.py --check
+	@# Where each scheduled kernel's ops run (results/step3/placement.*, read by the slides).
+	$(HW) python3 cgra/placement.py --check
 	$(PY) eval/analytical_model.py
 	@# The model is a function of the committed mappings, schedules and Step 4 chain lengths.
 	git diff --exit-code -- results/step3/analytical.json

@@ -104,6 +104,7 @@ EOF
   run "$HW" python3 rtl/lint.py
   run "$HW" python3 rtl/check_shared_array.py
   run "$HW" python3 tb/gru_block/run_smoke.py
+  run "$HW" python3 cgra/placement.py   # needs the Step 3 mappings and rtl/generated/
   # Step 5: regression (block 0, then all 8 blocks per array), cycles, synthesis, plots.
   run "$HW" python3 tb/gru_block/run_regression.py
   for a in hycube4 hycube8 gru4; do
@@ -113,6 +114,9 @@ EOF
   run "$PY" eval/cycles.py
   run "$HW" python3 eval/synth.py
   run "$PY" eval/plots.py
+  # The team summaries quote the results above.
+  run "$PY" scripts/make_slides.py
+  run "$PY" scripts/make_writeup_concise.py
   fast
 }
 

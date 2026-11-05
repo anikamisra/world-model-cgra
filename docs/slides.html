@@ -182,7 +182,7 @@ ul.spacedtop { margin-top:14px; }
 <ul class="spaced">
 <li>Each step ends with <code>make verify-stepN</code>, which passes from a fresh clone with no training and no network.</li>
 <li>Every number in the write-up cites a machine-written file under <code>results/</code>; a script checks it.</li>
-<li><code>make reproduce-fast</code> re-runs every check: 1,504 s on one 16-core node.</li>
+<li><code>make reproduce-fast</code> re-runs every check: 1,503 s on one 16-core node.</li>
 </ul>
 <div class="foot"><span>Sources: <code>results/step6/reproduce_fast.json</code></span><span class="pageno"></span></div>
 </section>
@@ -399,7 +399,7 @@ ul.spacedtop { margin-top:14px; }
 
 <div class="cols">
 <ul>
-<li><code>make reproduce-fast</code>: setup check, then <code>verify-step0</code> … <code>verify-step5</code> from committed inputs, 1,504 s; <code>make verify-step6</code> runs it in a fresh clone.</li>
+<li><code>make reproduce-fast</code>: setup check, then <code>verify-step0</code> … <code>verify-step5</code> from committed inputs, 1,503 s; <code>make verify-step6</code> runs it in a fresh clone.</li>
 <li>A script checks that every result number in the write-up cites its <code>results/</code> file.</li>
 </ul>
 <div>

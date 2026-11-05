@@ -1,28 +1,28 @@
 {
- "commit": "0f43d22",
+ "commit": "1473baf",
  "platform": "Linux x86_64",
  "pass": true,
- "total_wall_s": 1504,
+ "total_wall_s": 1503,
  "steps": [
   {
    "step": "verify-step0",
    "exit_code": 0,
-   "wall_s": 412
+   "wall_s": 403
   },
   {
    "step": "verify-step1",
    "exit_code": 0,
-   "wall_s": 5
+   "wall_s": 4
   },
   {
    "step": "verify-step2",
    "exit_code": 0,
-   "wall_s": 11
+   "wall_s": 12
   },
   {
    "step": "verify-step3",
    "exit_code": 0,
-   "wall_s": 588
+   "wall_s": 594
   },
   {
    "step": "verify-step4",
@@ -32,7 +32,7 @@
   {
    "step": "verify-step5",
    "exit_code": 0,
-   "wall_s": 306
+   "wall_s": 308
   }
  ]
 }

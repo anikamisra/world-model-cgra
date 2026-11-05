@@ -9,7 +9,10 @@ per context) and final.dot (each op's opcode), and writes results/step3/placemen
   per PE, memory port and IO pin: the ops placed on it as [context, unit, opcode] (constants are
   only counted), and whether it carries routed values;
   per kernel: the number of ops (equal to mapping.csv's `ops`, checked), PEs that compute, PEs
-  that only route or hold constants, and the memory ports and IO pins used.
+  that only route or hold constants, and the memory ports and IO pins used;
+  `ops` (op -> [cell, context, unit, opcode]) and `edges` ([producer, consumer, operand], from
+  final.dot, constants left out): the placed dataflow graph, so a path through the array can be
+  traced (the slides draw one iteration of gru_mac).
 A context is a cycle within the kernel's II: each FU runs at most one op per context.
 --check compares with the committed files and writes nothing (make verify-step3).
 """
@@ -28,13 +31,15 @@ OUT = REPO / 'results' / 'step3'
 GEN = REPO / 'rtl' / 'generated'
 NODE = re.compile(r'name="([^"]+)", cycle=(\d+), maps_to_(op|val)=("?)([^",\]]+)\4')
 OPCODE = re.compile(r'^\s*"?([^"\s\[]+)"?\s*\[opcode=(\w+)', re.M)
+EDGE = re.compile(r'^\s*"?([^"\s]+)"?\s*->\s*"?([^"\s\[]+)"?\s*\[operand=(\w+)', re.M)
 NOT_OPS = ('const', 'input', 'output')  # mapping.csv's `ops` excludes these
 
 
 def placement(job):
   work = cgramap.WORK / job
-  opcode = dict(OPCODE.findall((work / 'final.dot').read_text()))
-  cells = {}
+  final = (work / 'final.dot').read_text()
+  opcode = dict(OPCODE.findall(final))
+  cells, where = {}, {}
   for name, cycle, kind, _, what in NODE.findall((work / 'mapping.dot').read_text()):
     cell, unit = name.split('.')[:2]
     c = cells.setdefault(cell, {'ops': [], 'consts': 0, 'routes': False})
@@ -44,6 +49,7 @@ def placement(job):
       c['consts'] += 1
     else:
       c['ops'].append([int(cycle), unit, opcode[what]])
+      where[what] = [cell, int(cycle), unit, opcode[what]]
   for c in cells.values():
     c['ops'].sort()
   ops = sum(1 for c in cells.values() for _, _, o in c['ops'] if o not in NOT_OPS)
@@ -54,7 +60,8 @@ def placement(job):
       pes_routing_only=sum(1 for v in pe.values() if not v['ops']),
       mem_ports_used=sum(1 for k, v in cells.items() if k.startswith('mem') and v['ops']),
       io_pins_used=sum(1 for k, v in cells.items() if k.startswith('io_') and v['ops']))
-  return dict(cells=dict(sorted(cells.items())), summary=summary)
+  edges = sorted([a, b, operand] for a, b, operand in EDGE.findall(final) if a in where and b in where)
+  return dict(cells=dict(sorted(cells.items())), summary=summary, ops=dict(sorted(where.items())), edges=edges)
 
 
 def build():

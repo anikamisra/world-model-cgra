@@ -406,7 +406,7 @@ Step 3 turns the fixed-point GRU block step (spec §3.1) into C that CGRA-ME 2.0
 | `cgra/lower_ops.py` | Lowers the custom-op markers in a kernel's DFG to `act16` / `rsat16` |
 | `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator (and, since Step 6, an ILPMapper fix) |
 | `cgra/map.py`, `cgra/mappings.yaml` | Mapping driver and job list → `results/step3/mapping.{csv,md}`, `results/step3/dfg/` |
-| `cgra/placement.py` | Added after Step 6: where each scheduled kernel's ops run on its array, per PE, memory port and context → `results/step3/placement.{json,md}` |
+| `cgra/placement.py` | Added after Step 6: where each scheduled kernel's ops run on its array, per PE, memory port and context, and the placed dataflow edges (the slides trace one `gru_mac` iteration) → `results/step3/placement.{json,md}` |
 | `cgra/attempts.yaml`, `cgra/attempts_ilp.yaml` | Configurations tried but not required to map → `results/step3/attempts.{csv,md}`, `results/step3/attempts_ilp.{csv,md}` |
 | `tb/cgra_kernel/` | Functional testbench of one mapped kernel: configurator, array, region-typed RAM, cocotb on Verilator |
 | `eval/generic_kernels/atax/` | ATAX port; GEMV and FIR are CGRA-ME's bundled `matrixmultiply` and `conv3` DFGs |

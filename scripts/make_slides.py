@@ -231,7 +231,7 @@ SYM = {'mul': '×', 'add': '+', 'sub': '−', 'shl': '<<', 'ashr': '>>', 'lshr':
        'load': 'ld', 'store': 'st', 'act16': 'act', 'rsat16': 'rsat', 'icmp': 'cmp', 'input': 'in', 'output': 'out'}
 
 
-def place_grid(v, kind, detailed, cell=68, side=34, edge=16, gap=4):
+def place_grid(v, kind, detailed, cell=68, side=34, edge=16, gap=4, rings=None):
   """A kernel's placement on a 4x4 array: per cell, the ops of each context (detailed) or all of them."""
   cells, ii = v['cells'], v['ii']
 
@@ -272,7 +272,11 @@ def place_grid(v, kind, detailed, cell=68, side=34, edge=16, gap=4):
         typ += ' mac' if col == 0 else ' act' if col == 3 else ''
       tip = e(f"{cid}: " + (', '.join(f'context {cx} {u} {o}' for cx, u, o in cells[cid]['ops']) if cid in cells and cells[cid]['ops']
                             else 'routes values' if cid in cells and cells[cid]['routes'] else 'unused'))
-      out.append(f'<div class="pcell {typ} {state}" title="{tip}">{text}</div>')
+      ring = ''
+      if rings and cid in rings:
+        shadows = ', '.join(f'inset 0 0 0 {3 * (i + 1)}px var(--{s})' for i, s in enumerate(rings[cid]))
+        ring = f' style="box-shadow:{shadows}"'
+      out.append(f'<div class="pcell {typ} {state}" title="{tip}"{ring}>{text}</div>')
   style = (f'grid-template-columns:{side}px repeat(4, {cell}px) {side}px;'
            f'grid-template-rows:{edge}px repeat(4, {cell}px) {edge}px;gap:{gap}px')
   return f'<div class="pgrid{" compact" if not detailed else ""}" style="{style}">{"".join(out)}</div>'
@@ -283,6 +287,109 @@ def place_panel(name, v, kind, detailed, **kw):
   head = (f'<div class="phead"><code>{short(name)}</code> <span class="muted">II {v["ii"]} · {s["ops"]} ops'
           + (f' · {s["pes_computing"]} PEs compute' if detailed else '') + '</span></div>')
   return f'<div class="ppanel">{head}{place_grid(v, kind, detailed, **kw)}</div>'
+
+
+def mac_paths(v):
+  """The data path of one gru_mac iteration, per gate: x load (shared) and W load -> multiply -> running-sum add
+  -> store, from placement.json's ops and edges (address arithmetic left out)."""
+  ops, preds = v['ops'], {}
+  for a, b, operand in v['edges']:
+    preds.setdefault(b, []).append((a, operand))
+  chains = []
+  for st in (o for o, (_, _, _, opc) in ops.items() if opc == 'store'):
+    add = next(a for a, operand in preds[st] if operand == 'data')
+    mul = next(a for a, _ in preds[add] if a != add and ops[a][3] == 'mul')
+    assert ops[add][3] == 'add' and (add, 'any2input') in preds[add], f'{add}: not a running sum'
+    chains.append(dict(store=st, add=add, mul=mul, loads=[a for a, _ in preds[mul] if ops[a][3] == 'load']))
+  shared = set.intersection(*(set(c['loads']) for c in chains))
+  assert len(chains) == 3 and len(shared) == 1, 'expected three gates sharing one x load'
+  x = shared.pop()
+  for c in chains:
+    c['w'] = next(a for a in c['loads'] if a != x)
+  # LLVM numbers values in program order: gru_mac.c updates sr, sc, su in that order.
+  num = lambda name: int(re.search(r'\d+', name).group())  # noqa: E731
+  chains.sort(key=lambda c: num(c['mul']))
+  for key in ('w', 'add', 'store'):
+    assert [num(c[key]) for c in chains] == sorted(num(c[key]) for c in chains), f'gate order differs by {key}'
+  for g, c in zip('rcu', chains):
+    c['gate'] = g
+  return x, chains
+
+
+def cell_name(cid):
+  m = re.match(r'pe_c(\d)_r(\d)', cid)
+  if m:
+    return f'PE c{m.group(1)} r{m.group(2)}'
+  m = re.match(r'mem(_right)?_(\d)', cid)
+  return f"{'right' if m.group(1) else 'left'} memory port, row {m.group(2)}"
+
+
+def trace_slide(m):
+  v = m['place']['gru4']['gru_mac']
+  ops = v['ops']
+  x, chains = mac_paths(v)
+  cell, side, edge, gap = 78, 40, 14, 6
+  widths, heights = [side] + [cell] * 4 + [side], [edge] + [cell] * 4 + [edge]
+  xs = [sum(widths[:j]) + gap * j for j in range(6)]
+  ys = [sum(heights[:i]) + gap * i for i in range(6)]
+  W, H = xs[-1] + side, ys[-1] + edge
+
+  def center(cid):
+    mm = re.match(r'pe_c(\d)_r(\d)', cid)
+    if mm:
+      j, i = int(mm.group(1)) + 1, int(mm.group(2)) + 1
+    else:
+      mm = re.match(r'mem(_right)?_(\d)', cid)
+      j, i = (5 if mm.group(1) else 0), int(mm.group(2)) + 1
+    return xs[j] + widths[j] / 2, ys[i] + heights[i] / 2, (12 if j in (0, 5) else 30)
+
+  cls = {'r': 's1', 'c': 's2', 'u': 's3'}
+  arrows, rings = [], {}
+  for gi, c in enumerate(chains):
+    s = cls[c['gate']]
+    for op in (x, c['w'], c['mul'], c['store']):
+      rings.setdefault(ops[op][0], [])
+      if s not in rings[ops[op][0]]:
+        rings[ops[op][0]].append(s)
+    for a, b in ((x, c['mul']), (c['w'], c['mul']), (c['add'], c['store'])):
+      (x1, y1, r1), (x2, y2, r2) = center(ops[a][0]), center(ops[b][0])
+      dx, dy = x2 - x1, y2 - y1
+      L = (dx * dx + dy * dy) ** 0.5
+      ux, uy, off = dx / L, dy / L, (gi - 1) * 7
+      sx, sy = x1 + ux * r1 - uy * off, y1 + uy * r1 + ux * off
+      ex, ey = x2 - ux * (r2 + 2) - uy * off, y2 - uy * (r2 + 2) + ux * off
+      arrows.append(f'<line class="trace {s}" x1="{sx:.1f}" y1="{sy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" marker-end="url(#ah-{s})"/>')
+  markers = ''.join(f'<marker id="ah-{s}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">'
+                    f'<path class="tr-{s}" d="M0,0 L8,4 L0,8 z"/></marker>' for s in ('s1', 's2', 's3'))
+  svg = (f'<svg class="traceov" viewBox="0 0 {W} {H}" width="{W}" height="{H}" aria-hidden="true"><defs>{markers}</defs>'
+         f'{"".join(arrows)}</svg>')
+  grid = place_grid(v, 'gru', True, cell=cell, side=side, edge=edge, gap=gap, rings=rings)
+  xc = ops[x]
+  steps = [f'<li><b>x</b> is loaded once, on the {cell_name(xc[0])} (context {xc[1]}), and goes to all three gates\' multiplies.</li>']
+  for c in chains:
+    w, mu, ad, st = (ops[c[k]] for k in ('w', 'mul', 'add', 'store'))
+    same = 'the same PE' if ad[0] == mu[0] else cell_name(ad[0])
+    steps.append(f'<li><span class="key"><i class="sw {cls[c["gate"]]}"></i><b>{c["gate"]} gate</b></span>: W from the {cell_name(w[0])} '
+                 f'→ × on {cell_name(mu[0])} (context {mu[1]}) → + into the running sum S<sub>{c["gate"]}</sub> on {same} '
+                 f'(context {ad[1]}) → stored on the {cell_name(st[0])} (context {st[1]}).</li>')
+  mul_cols = sorted({int(ops[c['mul']][0][4]) for c in chains})
+  mac_note = ('none of them in the left MAC column' if 0 not in mul_cols
+              else f"{sum(int(ops[c['mul']][0][4]) == 0 for c in chains)} in the MAC column")
+  body = f'''
+<div class="tracewrap">
+<div><div class="tracegrid" style="width:{W}px;height:{H}px">{grid}{svg}</div>
+<p class="caption2 small" style="max-width:{W}px">PE c<i>X</i> r<i>Y</i>: column <i>X</i> from the left (0 is the MAC column, 3 the ACT column), row <i>Y</i> from the top. Rings: the cells on each gate's path.</p></div>
+<div>
+<ol class="steps-ol">{''.join(steps)}</ol>
+<ul class="tiny">
+<li>The data enters from both edges and meets in the middle: the three multiplies run in columns {', '.join(map(str, mul_cols))} ({mac_note}), and one sum travels back across the array to be stored.</li>
+<li>Each × and its + share a PE: the sum stays in that PE's register from one iteration to the next (the loop-carried running sum).</li>
+<li>A new iteration starts every II = {v['ii']} cycles and the contexts repeat with it, so a + in context 0 after a × in context 1 runs one cycle later, in the next round; meanwhile the next iteration's loads are already under way. Address arithmetic (the remaining adds, shifts and one multiply) runs on the other PEs and is not drawn.</li>
+</ul>
+</div>
+</div>'''
+  return slide('Step 3 · Placement', 'Following one <code>gru_mac</code> iteration across <code>gru</code> 4×4', body,
+               ['results/step3/placement.json', 'cgra/kernels/gru_mac/gru_mac.c'])
 
 
 def compare_rows(m):
@@ -564,6 +671,8 @@ def slides(d):
 </ul>
 <p class="caption2 small">Lines 0, 1, 2: contexts (cycles within the II). × multiply · + add · − subtract · &lt;&lt; &gt;&gt; shifts · &amp; and · act, rsat: the custom ops · ld, st: load, store · route: the PE only passes values · constants not shown · hover a cell for its ops.</p>''', ['results/step3/placement.json', 'results/step3/attempts.csv']))
 
+  S.append(trace_slide(m))
+
   panels = ''.join(place_panel(k, v, 'hycube', False, cell=40, side=22, edge=14, gap=3) for k, v in hy.items())
   ops_txt = ', '.join(f"<code>{short(k)}</code> {v['summary']['ops']} (II {v['ii']})" for k, v in hy.items())
   S.append(slide('Step 3 · Placement', 'Where the micro-kernels run on HyCUBE 4×4', f'''
@@ -798,6 +907,12 @@ svg .seglabel { fill:var(--ink2); font-size:11px; }
 .pgrid.compact .pcell { font-size:9.5px; line-height:1.2; padding:1px; word-spacing:-1px; }
 .pgrid.compact .pcell.mem, .pgrid.compact .pcell.io { font-size:8.5px; }
 ul.spacedtop { margin-top:14px; }
+.tracewrap { display:grid; grid-template-columns:auto 1fr; gap:36px; align-items:start; }
+.tracegrid { position:relative; } .traceov { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+.trace { stroke-width:2.5; stroke-linecap:round; opacity:.9; }
+.trace.s1, .tr-s1 { stroke:var(--s1); fill:var(--s1); } .trace.s2, .tr-s2 { stroke:var(--s2); fill:var(--s2); }
+.trace.s3, .tr-s3 { stroke:var(--s3); fill:var(--s3); }
+ol.steps-ol { margin:0 0 12px; padding-left:1.3em; font-size:15.5px; line-height:1.42; } ol.steps-ol li { margin-bottom:8px; }
 .tip { position:fixed; z-index:10; pointer-events:none; background:var(--surface); color:var(--ink);
   border:1px solid var(--axis); border-radius:6px; padding:6px 9px; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.12); }
 .pageno { display:flex; align-items:center; gap:8px; white-space:nowrap; }

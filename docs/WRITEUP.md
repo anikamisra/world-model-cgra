@@ -52,6 +52,8 @@ The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2
 - **What the patch does:**
   1. It fixes CGRA-ME's ASHR Verilog, which was a logical shift.
   2. It lets CMake find current Gurobi libraries.
+
+  Later steps add to it: Step 3 (the `distributeConstants` fix, the custom opcodes, the `gru` generator) and Step 6 (an ILPMapper fix, see Step 6).
 - **Tool versions and architectures:** see `results/step0/env.txt`.
 
 ### Files added
@@ -102,20 +104,22 @@ DreamerV3 smoke (`results/step0/dreamer_smoke.md`):
 | --- | --- |
 | Exit code 0 in under 600 s, checkpoint saved, losses and scores logged | PASS (wall time and step counts in `results/step0/dreamer_smoke.json`) |
 
-CGRA-ME smoke (`results/step0/cgrame_smoke.md`): `mac` on `adres` 4×4 with ClusteredMapper.
+CGRA-ME smoke (`results/step0/cgrame_smoke.md`): `mac` on `adres` 4×4, rerun in Step 6 with the Gurobi license mounted since Step 3.
 
-| II | Mapped | Verilator, don't-care=0 | Verilator, don't-care=1 | Icarus, raw X (info) |
-| --- | --- | --- | --- | --- |
-| 1 | yes | PASS | PASS | PASS |
-| 2 | yes | PASS | PASS | FAIL (X-pessimism from don't-care bits) |
+| Mapper | II | Mapped | Verilator, don't-care=0 | Verilator, don't-care=1 | Icarus, raw X (info) |
+| --- | --- | --- | --- | --- | --- |
+| ClusteredMapper | 1 | yes | PASS | PASS | PASS |
+| ClusteredMapper | 2 | yes | PASS | PASS | FAIL (X-pessimism from don't-care bits) |
+| ILPMapper | 1 | yes | PASS | PASS | FAIL (timed out) |
+| ILPMapper | 2 | yes | PASS | PASS | FAIL |
 
-Bitstream lengths, latencies and mapping times are in `results/step0/cgrame_smoke.json`. ILPMapper rows are skipped until a Gurobi license is mounted.
+Bitstream lengths, latencies, mapping times and the fill transient are in `results/step0/cgrame_smoke.json`. ILPMapper runs in its topological-order mode with this project's fix (Step 6); without a Gurobi license its rows are skipped.
 
 **Key CGRA-ME findings** (details and source references in `results/step0/cgrame_capabilities.md`):
 - **Missing ops:** no signed compare and no select in standard PEs. clang `-O3` turns branch-free saturation into `select`/`llvm.abs`, which CGRA-ME rejects, so Step 3 uses an InstCombine-free pipeline (`results/step0/probes/ir_probe.json`).
 - **ASHR bug:** CGRA-ME's ASHR is a logical shift, which our patch fixes (`results/step0/probes/ashr_probe.json`).
 - **Loop structure:** only innermost single-block loops are mapped, and loop-carried registers start at 0.
-- **Fill transient:** pipeline fill can repeat an iteration. Step 3 kernels therefore use zero-padded iteration spaces.
+- **Fill transient** (`results/step0/cgrame_smoke.md`): while the pipeline fills, the loads read word 0 (their address registers' reset value) and iteration 0 can be counted twice. At II 1 the first steady-state output holds iteration 0 twice plus two products of word 0; at II 2 (ClusteredMapper), once each. Step 3 kernels therefore use dummy iterations and zero-padded iteration spaces. (Step 0 first reported only "iteration 0 counted twice", from a harness that took stray writes during configuration; corrected in Step 6.)
 
 ### Rerun from a fresh clone
 ```sh
@@ -144,7 +148,7 @@ These are recorded in `docs/RSSM_team_plan.md` §10.
 - **Hardware toolchain in Docker:** it runs in the `wmcgra-hw` image instead of Homebrew, so the project also runs on Linux.
 - **CGRA-ME location:** `CGRA_ME_ROOT` defaults to the folder next to the repo.
 - **Testbench check:** "the testbench passes" means our cocotb harness around CGRA-ME's generated configurator. CGRA-ME doesn't generate a self-checking testbench.
-- **ILPMapper:** not exercised yet; it needs a Gurobi WLS license to be mounted.
+- **ILPMapper:** not exercised in Step 0, because there was no Gurobi license. With the WLS license mounted since Step 3, its smoke rows run (change 5); they pass since Step 6's fix (see Step 6).
 
 ---
 
@@ -398,7 +402,7 @@ Step 3 turns the fixed-point GRU block step (spec §3.1) into C that CGRA-ME 2.0
 | `cgra/ops/gen_ops.py`, `cgra/ops/wmcgra_ops.inc`, `tb/ops/check_ops.py` | The custom FU ops `act16` and `rsat16` (Verilog and CGRA-ME op entries) and their check → `results/step3/ops_check.{json,md}` |
 | `cgra/ops/gen_sched.py`, `cgra/sched/gru_supported_ops.dot` | ClusteredMapper's op-latency model for `gru` (HyCUBE's plus the custom ops) |
 | `cgra/lower_ops.py` | Lowers the custom-op markers in a kernel's DFG to `act16` / `rsat16` |
-| `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator |
+| `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator (and, since Step 6, an ILPMapper fix) |
 | `cgra/map.py`, `cgra/mappings.yaml` | Mapping driver and job list → `results/step3/mapping.{csv,md}`, `results/step3/dfg/` |
 | `cgra/attempts.yaml`, `cgra/attempts_ilp.yaml` | Configurations tried but not required to map → `results/step3/attempts.{csv,md}`, `results/step3/attempts_ilp.{csv,md}` |
 | `tb/cgra_kernel/` | Functional testbench of one mapped kernel: configurator, array, region-typed RAM, cocotb on Verilator |
@@ -502,8 +506,8 @@ Against HyCUBE 4×4, the same-size specialized array is 1.64× faster per full s
 - **Homogeneous `gru4h`** (every PE with the MAC and activation units): the 3-accumulator MAC maps at II 2 and passes, with a 2722-bit bitstream against gru 4×4's 2330.
 
 **ILP mappers** (`results/step3/attempts_ilp.md`, Gurobi WLS, 600 s each, at the ClusteredMapper's II):
-- **ILPHeuristicMapper:** maps `gru_mac1` at II 1 on both HyCUBEs, and both testbenches pass. It also maps GEMV, FIR and ATAX on both HyCUBEs, and GEMV and ATAX on gru 4×4. It fails on every other GRU kernel, and on FIR on gru 4×4.
-- **ILPMapper (exact):** maps GEMV and ATAX on HyCUBE 4×4, and times out on `gru_mac1` and FIR.
+- **ILPHeuristicMapper:** maps `gru_mac1` at II 1 on both HyCUBEs, and both testbenches pass. It also maps GEMV, FIR and ATAX on all three arrays. It fails on every other GRU kernel.
+- **ILPMapper (exact,** in topological-order mode with the Step 6 fix**):** maps GEMV on HyCUBE 4×4, and times out on `gru_mac1`, FIR and ATAX.
 - **Overall:** neither ILP mapper maps a GRU kernel that ClusteredMapper does not.
 
 ### Rerun from a fresh clone
@@ -761,6 +765,14 @@ Step 6 makes the project checkable in one command and finishes this write-up: th
 - **`make verify-step6`:** runs `scripts/verify_fresh_clone.sh`, then `scripts/check_writeup.py`. The fresh clone is of the current commit. It shares this checkout's setup artifacts, takes DreamerV3 from the local submodule (no network), and runs `make reproduce-fast`.
 - **The number check:** it covers the parts of this file that report results: the Overview, every Results and Rerun section, and Known limitations. There, each paragraph, bullet or table with a number must cite a file under `results/` (a table or list may be cited by the paragraph that introduces it), and every cited file must exist. The other sections hold design parameters and spec targets, sourced from `params/gru_params.yaml` and the spec. Step, section and change references, array sizes, versions and names with digits are not counted as numbers.
 
+### Findings while verifying
+Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`. The CGRA-ME smoke test's ILPMapper rows had always been skipped (no Gurobi license until Step 3); now they ran and the II 2 one failed. Investigating it turned up two bugs, now fixed:
+- **Smoke harness RAM:** `tb/cgrame_smoke/smoke_top.sv` accepted memory writes while the bitstream shifted in, the bug Step 3 found and fixed in its own testbench (change 14). The stray writes zeroed address 0. That is why Step 0 read the fill transient as "iteration 0 counted twice": in fact both loads read the address registers' reset value (address 0) while the pipeline fills. The RAM now accepts writes only while the array runs, and the smoke test decomposes the first output (`results/step0/cgrame_smoke.md`).
+- **CGRA-ME's ILPMapper:**
+  - **Symptom:** at II 2 the `mac` mapping computed Σ a[k]·b[k−1]. A cycle trace showed the index reaching b's address arithmetic two cycles late.
+  - **Cause:** the mapping's route for it read a register-file output in a cycle where, in CGRA-ME's own model, that output holds the previous iteration's value. The route was disconnected from its source. ILPMapper's default formulation leaves out the constraints that forbid such routes (topological ordering, edge usage). Its topological-order mode adds them but drops multiplexer exclusivity, which yields mappings the bitstream generator rejects.
+  - **Fix:** `cgra/cgra-me.patch` now keeps multiplexer exclusivity in topological-order mode. ILPMapper runs in that mode (`tb/cgrame_smoke/run_smoke.py`, `cgra/mappings.yaml`), and both smoke rows pass. The Step 3 ILP attempts were re-run with it (`results/step3/attempts_ilp.md`). ClusteredMapper, which every listed mapping uses, is unaffected.
+
 ### Results
 **Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes, and every verify target exits 0. REPRODUCE_PLACEHOLDER
 
@@ -791,7 +803,7 @@ Expected output ends with `reproduce --fast: PASS`, and for `verify-step6` with 
 - **One block at a time, no batching:** one array instance runs the 8 blocks of a step in sequence, so the CGRA cannot use the batch parallelism that makes the H100 fast at batch 1,024 (`results/step5/summary.md`).
 - **Memories are idealized** (`results/step5/synth.md`): the scratchpad gives every memory port the whole memory every cycle (5 or 9 ports on 43,136 bytes), and neither it nor the configuration memory is synthesized. The areas are standard cells only, with no wiring, placement, clock tree or SRAM.
 - **Timing is a bound** (`results/step5/synth.md`): the clock figure is ABC's slowest path inside one module. HyCUBE-style routing can chain several PEs' crossbars in one cycle, so the real period is longer. Power and energy are not measured.
-- **Mapping quality** (`results/step3/attempts.md`, `attempts_ilp.md`): ClusteredMapper is not resource-aware and only schedules single-op recurrences. The kernels are written around that (running sums, splits, dummy iterations), and each II is the smallest that mapped, not a proven minimum. ILPHeuristicMapper's results are not reproducible run to run, and the ILP mappers time out on the larger kernels.
+- **Mapping quality** (`results/step3/attempts.md`, `attempts_ilp.md`): ClusteredMapper is not resource-aware and only schedules single-op recurrences. The kernels are written around that (running sums, splits, dummy iterations), and each II is the smallest that mapped, not a proven minimum. ILPHeuristicMapper's results are not reproducible run to run, and the ILP mappers time out on the larger kernels. ILPMapper's default formulation can produce wrong mappings (routes detached from their source); it runs in its topological-order mode with this project's patch (Step 6).
 - **Simulation rules** (spec §10 change 14): the simulated array holds its configuration at 0 during reset. Otherwise the zero-delay simulation of intermediate scan-chain states does not converge. Hardware needs no such rule, but the equivalence is argued, not shown.
 - **Generic kernels:** GEMV, FIR and ATAX are mapped (`results/step3/mapping.md`) but not simulated, because CGRA-ME's bundled DFGs carry no memory image.
 - **size12m is analytical** (`results/step3/analytical.md`): only the 64-wide preset is mapped and simulated. At size12m the projection is bound by weight streaming at 1 word per cycle.

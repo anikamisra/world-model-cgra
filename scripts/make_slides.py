@@ -93,55 +93,191 @@ def schedule_text(man):
                     f'<span class="muted">II {ii[k]}</span></span>' for k in order)
 
 
-def cycles_chart(d):
-  """Horizontal stacked bars: configuration loads, kernel runs, controller overhead per block step."""
-  series = [('Configuration loads (scan chain)', 'config_cycles', 's1'), ('Kernel runs', 'kernel_cycles_tb', 's2'),
-            ('Controller overhead', 'run_overhead', 's3')]
-  W, left, right, top, row_h, bar_h = 760, 112, 84, 14, 52, 24
-  plot_w, xmax, ticks = W - left - right, 70000, [0, 20000, 40000, 60000]
-  H = top + row_h * len(ARCHS) + 34
+def short(k):
+  """Kernel name without the gru_ prefix and the custom-op _x suffix."""
+  k = k[4:] if k.startswith('gru_') else k
+  return k[:-2] if k.endswith('_x') else k
+
+
+def arch_facts(d, a):
+  man, syn, cyc = d['man'][a], d['syn'][a], d['cyc'][a]
+  opts = {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)', man['arch_opts'])}
+  return dict(pes=opts['rows'] * opts['cols'], mem=len(man['memory_ports']), io=len(man['io_pins']),
+              contexts=man['contexts'], runs=len(man['runs']), loads=int(cyc['config_loads']), chain=man['cfg_bits'],
+              rom_bits=syn['config_rom']['bits'])
+
+
+def timeline(d, a):
+  """One block step in time order: (kind, kernel, cycles), kind = load | run | over; adds up to the RTL's count."""
+  man = d['man'][a]
+  ii = {k['kernel']: k['ii'] for k in man['kernels']}
+  kc = {r['kernel']: r['kernel_cycles'] for r in d['shared']['rows'] if r['arch'] == a}
+  seq, loaded = [], None
+  for r in man['runs']:
+    k = r['kernel']
+    if k != loaded:  # the controller loads a configuration only when the kernel changes
+      seq.append(('load', k, man['cfg_bits']))
+      loaded = k
+    seq.append(('run', k, kc[k]))
+    seq.append(('over', k, ii[k] + r['tail'] + 1))  # II + drain tail + 1 stop cycle
+  c = d['cyc'][a]
+  tot = lambda kind: sum(v for t, _, v in seq if t == kind)  # noqa: E731
+  assert (tot('load'), tot('run'), tot('over')) == (int(c['config_cycles']), int(c['kernel_cycles_tb']),
+                                                     int(c['run_overhead'])), f'{a}: timeline does not match cycles.csv'
+  assert sum(v for _, _, v in seq) == int(c['rtl_start_to_done'])
+  return seq
+
+
+SEG = {'load': ('s1', 'Configuration load'), 'run': ('s2', 'Kernel run'), 'over': ('s3', 'Controller overhead')}
+
+
+def timeline_svg(m):
+  """One block step per array, to scale, in time order."""
+  W, left, right, top, row_h, bar_h = 1136, 104, 74, 6, 50, 20
+  plot_w, xmax = W - left - right, 70000
+  H = top + row_h * len(ARCHS) + 18
   out = [f'<svg class="chart" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
-         'aria-label="Cycles per block step by array, split into configuration loads, kernel runs and controller overhead">']
-  for t in ticks:
+         'aria-label="One block step per array in time order: configuration loads, kernel runs and controller overhead">']
+  for t in range(0, xmax + 1, 10000):
     x = left + plot_w * t / xmax
-    out.append(f'<line class="grid" x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" y2="{top + row_h * len(ARCHS)}"/>')
-    out.append(f'<text class="tick" x="{x:.1f}" y="{top + row_h * len(ARCHS) + 18}" text-anchor="middle">'
+    out.append(f'<line class="grid" x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top + row_h * len(ARCHS) - 8}"/>')
+    out.append(f'<text class="tick" x="{x:.1f}" y="{top + row_h * len(ARCHS) + 8}" text-anchor="middle">'
                f'{"0" if t == 0 else f"{t // 1000}K"}</text>')
   for i, a in enumerate(ARCHS):
-    c = d['cyc'][a]
-    total = int(c['rtl_start_to_done'])
-    vals = [int(c[k]) for _, k, _ in series]
-    assert sum(vals) == total and int(c['residual']) == 0, f'{a}: breakdown does not add up'
-    y = top + i * row_h + (row_h - bar_h) / 2
+    y = top + i * row_h + 4
     out.append(f'<text class="rowlabel" x="{left - 12}" y="{y + bar_h / 2 + 5:.1f}" text-anchor="end">{NAME[a]}</text>')
     x = left
-    for j, ((name, _, cls), v) in enumerate(zip(series, vals)):
+    for kind, k, v in m['timeline'][a]:
       w = plot_w * v / xmax
-      last = j == len(series) - 1
-      dw = w if last else max(w - 2, 0.5)  # 2px surface gap between touching segments
-      tip = e(f'{NAME[a]} · {name}: {v:,} cycles ({100 * v / total:.1f}%)')
-      if last:  # 4px rounded data end
-        r = min(4, dw / 2)
-        path = (f'M{x:.2f},{y:.2f} h{dw - r:.2f} a{r:.2f},{r:.2f} 0 0 1 {r:.2f},{r:.2f} v{bar_h - 2 * r:.2f} '
-                f'a{r:.2f},{r:.2f} 0 0 1 {-r:.2f},{r:.2f} h{-(dw - r):.2f} z')
-        out.append(f'<path class="seg {cls}" d="{path}"/>')
-      else:
-        out.append(f'<rect class="seg {cls}" x="{x:.2f}" y="{y:.2f}" width="{dw:.2f}" height="{bar_h}"/>')
-      hx, hw = (x + w / 2 - 7, 14) if w < 14 else (x, w)  # hit target at least 14px wide
-      out.append(f'<rect class="hit" x="{hx:.2f}" y="{y - 4:.2f}" width="{hw:.2f}" height="{bar_h + 8}" '
-                 f'tabindex="0" data-tip="{tip}"><title>{tip}</title></rect>')
+      cls, what = SEG[kind]
+      tip = e(f'{NAME[a]} · {what}, {short(k)}: {v:,} cycles')
+      out.append(f'<rect class="seg {cls}" x="{x:.2f}" y="{y}" width="{max(w, 0.6):.2f}" height="{bar_h}"/>')
+      hx, hw = (x + w / 2 - 4, 8) if w < 8 else (x, w)
+      out.append(f'<rect class="hit" x="{hx:.2f}" y="{y - 3}" width="{hw:.2f}" height="{bar_h + 6}" tabindex="0" '
+                 f'data-tip="{tip}"><title>{tip}</title></rect>')
+      if kind == 'load':
+        out.append(f'<text class="seglabel" x="{x + 2:.1f}" y="{y + bar_h + 13}">{short(k)}</text>')
       x += w
-    out.append(f'<text class="total" x="{x + 8:.1f}" y="{y + bar_h / 2 + 5:.1f}">{total:,}</text>')
+    out.append(f'<text class="total" x="{x + 8:.1f}" y="{y + bar_h / 2 + 5:.1f}">{int(m["cyc"][a]["rtl_start_to_done"]):,}</text>')
   out.append('</svg>')
-  legend = ''.join(f'<span class="key"><i class="sw {cls}"></i>{name}</span>' for name, _, cls in series)
-  rows = ''.join(
-      f'<tr><td>{NAME[a]}</td>' + ''.join(f'<td class="num">{n(d["cyc"][a][k])}</td>' for _, k, _ in series)
-      + f'<td class="num"><b>{n(d["cyc"][a]["rtl_start_to_done"])}</b></td>'
-      f'<td class="num">{100 * float(d["cyc"][a]["config_share"]):.1f}%</td></tr>' for a in ARCHS)
-  table = ('<table class="data compact"><thead><tr><th>Array</th><th class="num">Config loads</th><th class="num">Kernel runs</th>'
-           '<th class="num">Overhead</th><th class="num">Start to done</th><th class="num">Config share</th></tr></thead>'
-           f'<tbody>{rows}</tbody></table>')
-  return f'<div class="legend">{legend}</div>{"".join(out)}{table}'
+  legend = ''.join(f'<span class="key"><i class="sw {cls}"></i>{what}</span>' for cls, what in SEG.values())
+  return (f'<div class="legend">{legend}<span class="muted">· labels: the kernel each load brings in · '
+          f'axis: cycles from start to done</span></div>{"".join(out)}')
+
+
+# Dataflow of one block step (dyngru): nodes (id, x, y, w, h, main, detail, HyCUBE kernels, gru kernels) and edges.
+DF_NODES = [
+    ('x', 0, 74, 92, 44, 'x<sub>k</sub>', '64 values', None, None),
+    ('W', 0, 164, 92, 44, 'W<sub>k</sub>', '64 × 192', None, None),
+    ('h', 0, 338, 92, 44, 'h<sub>k</sub>', 'old state', None, None),
+    ('b', 339, 0, 100, 34, 'b<sub>k</sub>', '', None, None),
+    ('mac', 128, 63, 150, 246, 'x<sub>k</sub> · W<sub>k</sub>', 'multiply-accumulate: each of the 192 sums needs all 64 inputs',
+     'mac1 ×3', 'mac'),
+    ('pre', 314, 63, 150, 246, '+ b, round', 'g in Q4.11, for the r, c and u gates', 'pre ×3', 'gate_r, gate_h'),
+    ('sr', 496, 63, 146, 66, 'r = σ(g<sub>r</sub>)', '', 'act, rc', 'gate_r'),
+    ('su', 496, 243, 146, 66, 'u = σ(g<sub>u</sub> − 1)', '', 'act, blend', 'gate_h'),
+    ('rc', 676, 153, 130, 66, 'r ⊙ g<sub>c</sub>', '', 'rc', 'gate_r'),
+    ('th', 840, 153, 130, 66, 'c = tanh(·)', '', 'act', 'gate_h'),
+    ('bl', 1004, 243, 132, 150, 'h′ = h + u ⊙ (c − h)', 'one multiply', 'blend', 'gate_h'),
+]
+DF_EDGES = [
+    [(92, 96), (128, 96)], [(92, 186), (128, 186)],
+    [(278, 96), (314, 96)], [(278, 186), (314, 186)], [(278, 276), (314, 276)], [(389, 34), (389, 63)],
+    [(464, 96), (496, 96)], [(464, 186), (676, 186)], [(464, 276), (496, 276)],
+    [(642, 96), (741, 96), (741, 153)], [(806, 186), (840, 186)], [(970, 186), (1070, 186), (1070, 243)],
+    [(642, 276), (1004, 276)], [(92, 360), (1004, 360)], [(1070, 393), (1070, 412), (46, 412), (46, 382)],
+]
+DF_LABELS = [
+    ('g<sub>r</sub>', 480, 92), ('g<sub>c</sub>', 570, 182), ('g<sub>u</sub>', 480, 272), ('r', 692, 92), ('c', 1020, 182),
+    ('u', 823, 272), ('h<sub>k</sub>: the blend also reads the old state', 548, 356),
+    ('next step: h′ stays in the scratchpad as h<sub>k</sub>; the host also reads it to build the next x<sub>k</sub>', 558, 408),
+]
+
+
+def dataflow_html():
+  W, H = 1136, 418
+  edges = ''.join(f'<polyline class="edge" points="{" ".join(f"{x},{y}" for x, y in pts)}" marker-end="url(#ah)"/>'
+                  for pts in DF_EDGES)
+  svg = (f'<svg class="dfedges" viewBox="0 0 {W} {H}" width="{W}" height="{H}" aria-hidden="true"><defs>'
+         '<marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">'
+         f'<path class="ahead" d="M0,0 L8,4 L0,8 z"/></marker></defs>{edges}</svg>')
+  nodes = []
+  for _, x, y, w, h, main, detail, hy, gr in DF_NODES:
+    kind = 'in' if hy is None else 'op'
+    tags = (f'<div class="tags"><span>HyCUBE</span> {hy}<br><span>gru</span> {gr}</div>' if hy else '')
+    det = f'<div class="det">{detail}</div>' if detail else ''
+    nodes.append(f'<div class="dfnode {kind}" style="left:{x}px;top:{y}px;width:{w}px;height:{h}px">'
+                 f'<div class="main">{main}</div>{det}{tags}</div>')
+  labels = ''.join(f'<div class="dflabel" style="left:{x}px;top:{y}px">{t}</div>' for t, x, y in DF_LABELS)
+  return (f'<div class="dfg" style="width:{W}px;height:{H}px" role="img" aria-label="Dataflow of one GRU block step">'
+          f'{svg}{"".join(nodes)}{labels}</div>')
+
+
+def array_grid(kind):
+  side = 'mem' if kind == 'gru' else 'io'
+  rows = [['corner'] + ['io'] * 4 + ['corner']]
+  for _ in range(4):
+    rows.append(['mem'] + (['mac', 'pe', 'pe', 'act'] if kind == 'gru' else ['pe'] * 4) + [side])
+  rows.append(rows[0])
+  text = {'io': 'IO', 'mem': 'mem', 'pe': 'PE', 'mac': 'MAC', 'act': 'ACT', 'corner': ''}
+  cells = ''.join(f'<div class="cell {c}{" side" if j in (0, 5) else ""}">{text[c]}</div>'
+                  for row in rows for j, c in enumerate(row))
+  return f'<div class="agrid">{cells}</div>'
+
+
+def compare_rows(m):
+  """Rows of the gru 4x4 vs HyCUBE 4x4 / 8x8 comparison: ('section', title) or
+  (label, [text per array], index of the best value or None, 'lower' | 'higher' | None)."""
+  F, cyc, host, area, path = m['facts'], m['cyc'], m['host'], m['area'], m['path']
+  ref = 'hycube4'
+  spec = [
+      ('Array', None),
+      ('Processing elements (PEs)', [F[a]['pes'] for a in ARCHS], '{:,}', None),
+      ('Memory ports', [F[a]['mem'] for a in ARCHS], '{:,}', None),
+      ('Contexts (the largest II)', [F[a]['contexts'] for a in ARCHS], '{:,}', None),
+      ('One block step (cycles)', None),
+      ('Kernel runs', [F[a]['runs'] for a in ARCHS], '{:,}', 'lower'),
+      ('Configuration loads × chain bits', [int(cyc[a]['config_cycles']) for a in ARCHS],
+       [f"{F[a]['loads']} × {F[a]['chain']:,} = {int(cyc[a]['config_cycles']):,}" for a in ARCHS], 'lower'),
+      ('Kernel runs, cycles', [int(cyc[a]['kernel_cycles_tb']) for a in ARCHS], '{:,}', 'lower'),
+      ('Controller overhead', [int(cyc[a]['run_overhead']) for a in ARCHS], '{:,}', 'lower'),
+      ('Start to done', [int(cyc[a]['rtl_start_to_done']) for a in ARCHS], '{:,}', 'lower'),
+      ('With host transfers (x in, h out)', [host[a] for a in ARCHS], '{:,}', 'lower'),
+      ('Speed vs HyCUBE 4×4', [host[ref] / host[a] for a in ARCHS], '{:.2f}×', 'higher'),
+      ('Hardware (Nangate45 cells; memories not included)', None),
+      ('Logic area, µm² (array + controller)', [area[a] for a in ARCHS], '{:,.0f}', 'lower'),
+      ('Slowest module path, ps (clock bound)', [path[a] for a in ARCHS],
+       [f'{path[a]:.0f} (≤ {1e6 / path[a]:.0f} MHz)' for a in ARCHS], 'lower'),
+      ('Block step at that clock, µs (at least)', [m['bound'][a] for a in ARCHS], '{:.1f}', 'lower'),
+      ('Area × cycles vs HyCUBE 4×4', [area[a] * host[a] / (area[ref] * host[ref]) for a in ARCHS], '{:.2f}', 'lower'),
+      ('Area × time vs HyCUBE 4×4', [area[a] * host[a] * path[a] / (area[ref] * host[ref] * path[ref]) for a in ARCHS],
+       '{:.2f}', 'lower'),
+  ]
+  rows = []
+  for r in spec:
+    if r[1] is None:
+      rows.append(('section', r[0]))
+      continue
+    label, vals, fmt, better = r
+    texts = fmt if isinstance(fmt, list) else [fmt.format(v) for v in vals]
+    best = None if better is None else (min if better == 'lower' else max)(range(len(vals)), key=lambda i: vals[i])
+    rows.append((label, texts, best, better))
+  return rows
+
+
+def compare_table(m):
+  body = []
+  for r in compare_rows(m):
+    if r[0] == 'section':
+      body.append(f'<tr class="section"><td colspan="5">{r[1]}</td></tr>')
+      continue
+    label, texts, best, better = r
+    cells = ''.join(f'<td class="num">{"<b>" + t + "</b>" if i == best else t}</td>' for i, t in enumerate(texts))
+    arrow = {'lower': 'lower ↓', 'higher': 'higher ↑', None: ''}[better]
+    body.append(f'<tr><td>{label}</td>{cells}<td class="better">{arrow}</td></tr>')
+  head = ''.join(f'<th class="num">{NAME[a]}</th>' for a in ARCHS)
+  return (f'<table class="data cmp"><thead><tr><th></th>{head}<th>Better</th></tr></thead>'
+          f'<tbody>{"".join(body)}</tbody></table>')
 
 
 def metrics(d):
@@ -172,49 +308,59 @@ def metrics(d):
   m['prot_checks'] = len(d['prot']['rows'][0]['checks'])
   m['gru_maps'] = [r for r in d['map'] if r['kernel'].startswith('gru_') and r['status'] == 'mapped']
   m['v'] = d['ver']
+  m['facts'] = {a: arch_facts(d, a) for a in ARCHS}
+  m['timeline'] = {a: timeline(d, a) for a in ARCHS}
+  m['rng'] = d['range']['real']
   return m
 
 
 def slides(d):
   m = metrics(d)
   (cyc, syn, man, host, area, path, speed, axc, axt, h8, bound, share, agree, base, acc, tg, num, reg8, words, vs, nat,
-   smoke_runs, smoke_ok, prot_checks, gru_maps, v) = (
+   smoke_runs, smoke_ok, prot_checks, gru_maps, v, F, rng) = (
       m[k] for k in ('cyc', 'syn', 'man', 'host', 'area', 'path', 'speed', 'axc', 'axt', 'h8', 'bound', 'share', 'agree',
                      'base', 'acc', 'tg', 'num', 'reg8', 'words', 'vs', 'nat', 'smoke_runs', 'smoke_ok', 'prot_checks',
-                     'gru_maps', 'v'))
+                     'gru_maps', 'v', 'facts', 'rng'))
+  reg = d['reg']
   S = []
 
-  # 1. title
+  # title
   S.append(f'''<section class="slide title" aria-label="Title">
 <div class="kicker">EECS 573 · world-model-cgra</div>
 <h1 class="big">Accelerating DreamerV3's recurrent world-model step on CGRAs</h1>
 <p class="sub">A generic CGRA (CGRA-ME's HyCUBE) against one specialized for the workload (<code>gru</code>), from the trained model down to bit-exact RTL.</p>
 <div class="tiles three">
-{tile('Bit-exact RTL on 3 arrays', f'{words:,}', f'h words per array, all 8 blocks, 0 mismatches')}
+{tile('Bit-exact RTL on 3 arrays', f'{words:,}', 'h words per array, all 8 blocks, 0 mismatches')}
 {tile('Specialized vs generic 4×4', f'{speed:.2f}× fewer', 'cycles per block step, with host transfers')}
 {tile('Where the generic cycles go', f'{share["hycube4"]:.0f}%', 'of a HyCUBE 4×4 block step is configuration loading')}
 </div>
 <div class="foot"><span>Sources: {foot('results/step5/regression_8blocks_<arch>.json', 'results/step5/cycles.csv', 'results/step5/synth.json')}</span><span class="pageno"></span></div>
 </section>''')
 
-  # 2. the kernel
-  S.append(slide('The workload', 'One GRU block step of the RSSM sequence model', f'''
+  # the workload: where the kernel sits in one sequence-model step
+  S.append(slide('The workload', 'One GRU block step of the RSSM sequence model', '''
 <div class="cols">
 <ul>
 <li>DreamerV3's world model runs this step for every observed and every imagined time step (15-step imagination rollouts train the actor and critic).</li>
-<li>The deterministic state h is split into <b>8 independent blocks of 64</b>; each block has its own weights W<sub>k</sub> (64×192), resident during a rollout.</li>
-<li>Forward inference only: no backprop, weights fixed, h loop-carried and kept on-chip.</li>
-<li>Fixed point: int16 values, 32-bit accumulators, piecewise-linear tanh and sigmoid.</li>
+<li>The state h is split into <b>8 blocks of 64</b>. Within a step, block k's GRU reads only its own x<sub>k</sub>, h<sub>k</sub> and weights W<sub>k</sub>: the 8 blocks are independent.</li>
+<li>Between steps, the host layers mix all 8 blocks to build the next inputs, so they stay off the CGRA.</li>
+<li>On the CGRA, W<sub>k</sub> and h<sub>k</sub> stay in the scratchpad; per step the host writes x<sub>k</sub> (64 words) and reads h<sub>k</sub> (64 words).</li>
 </ul>
 <div class="flowv">
-<div class="box"><b>x<sub>k</sub></b> (64, from the host layers) and <b>h<sub>k</sub></b> (64)</div><div class="down">↓</div>
-<div class="box">g = x<sub>k</sub>·W<sub>k</sub> + b<sub>k</sub> <span class="muted">— 64×192 multiply-accumulate</span></div><div class="down">↓</div>
-<div class="box">r = σ(g<sub>r</sub>) · c = tanh(r ⊙ g<sub>c</sub>) · u = σ(g<sub>u</sub> − 1)</div><div class="down">↓</div>
-<div class="box">h<sub>k</sub> ← h<sub>k</sub> + u ⊙ (c − h<sub>k</sub>) <span class="muted">— one multiply</span></div>
+<div class="box">h<sub>t−1</sub> (8 blocks × 64), the stochastic state z<sub>t−1</sub>, the action a<sub>t−1</sub></div><div class="down">↓</div>
+<div class="box">Host layers (<code>dynin</code>, <code>dynhid</code>): mix all 8 blocks, then one x<sub>k</sub> per block <span class="muted">— CPU</span></div><div class="down">↓ x<sub>k</sub>, 64 words in</div>
+<div class="box strong"><b><code>dyngru</code> block step</b>, once per block: g = x<sub>k</sub>·W<sub>k</sub> + b<sub>k</sub> → r, c, u → new h<sub>k</sub> <span class="muted">— this project, on the CGRA</span></div><div class="down">↓ h<sub>k</sub>, 64 words out</div>
+<div class="box">h<sub>t</sub> → z<sub>t</sub> is sampled from it, the actor picks a<sub>t</sub>, and the next step starts</div>
 </div>
 </div>''', ['docs/RSSM_team_plan.md §2–3']))
 
-  # 3. plan
+  # the kernel's dataflow
+  S.append(slide('The kernel', 'Inside one block step: how the dependencies flow', f'''
+{dataflow_html()}
+<p class="caption2">Each g needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts. r must come before c; u does not depend on r or c; the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (names without the <code>gru_</code> prefix).</p>''',
+                   ['docs/RSSM_team_plan.md §2', 'rtl/generated/<arch>/manifest.json']))
+
+  # plan
   steps = [('0', 'Toolchain', 'containers, CGRA-ME smoke test'), ('1', 'Golden model', 'bit-accurate fixed point'),
            ('2', 'Workload', 'trained agent, test vectors'), ('3', 'Kernels + mapping', 'C for CGRA-ME, custom array'),
            ('4', 'RTL', 'gru_block around the array'), ('5', 'Evaluation', 'regression, cycles, synthesis'),
@@ -229,7 +375,7 @@ def slides(d):
 <li><code>make reproduce-fast</code> re-runs every check: {d['rep']['total_wall_s']:,} s on one 16-core node.</li>
 </ul>''', ['results/step6/reproduce_fast.json']))
 
-  # 4. step 0
+  # step 0
   S.append(slide('Step 0 · Toolchain', 'One container, and an end-to-end proof', f'''
 <div class="cols">
 <ul>
@@ -247,7 +393,7 @@ def slides(d):
 </div>
 </div>''', ['results/step0/env.txt', 'results/step0/cgrame_smoke.json', 'results/step0/cgrame_capabilities.md']))
 
-  # 5. step 1
+  # step 1
   act = num['activations']
   S.append(slide('Step 1 · Golden model', 'A bit-accurate reference everything must match', f'''
 <div class="cols">
@@ -268,20 +414,39 @@ def slides(d):
 </ul>
 </div>''', ['results/step1/numerics.json', 'params/gru_params.yaml']))
 
-  # 6. step 2
-  S.append(slide('Step 2 · Workload', 'A trained agent, real vectors, and the cost of fixed point', f'''
+  # step 2a: why train
+  S.append(slide('Step 2 · Workload', 'Why we trained DreamerV3 first', f'''
+<div class="cols">
+<ul class="small">
+<li><b>Not for bit-exactness:</b> the RTL matches the golden model on any weights, and the {vs['directed']['files']} directed test vectors are synthetic.</li>
+<li><b>Real value ranges</b> size the fixed-point formats: the largest |x| is {rng['max_abs_x_closed_loop']:.2f} (format limit 16), |W| {rng['max_abs_w']:.2f} (limit 4), and the largest accumulator partial sum {rng['max_abs_acc_partial_closed_loop']:.1f} (limit 128).</li>
+<li><b>Real dynamics</b> show what fixed point costs: rounding errors compound over 15-step rollouts, and a few real rollouts amplify them chaotically. Random weights would not.</li>
+<li><b>The real workload:</b> the spec asks for RTL verified on data from an actual trained agent.</li>
+<li>The CPU and H100 baseline is plain inference timing of the same step; it does not depend on the weights.</li>
+</ul>
+<div class="flowv">
+<div class="box">Train DreamerV3 on walker-walk: {d['train']['episodes']} episodes, mean return {d['train']['first']} → {d['train']['last']}</div><div class="down">↓</div>
+<div class="box">Checkpoint at env step {n(d['train']['ckpt'])}: export W, b of the 8 blocks and the host layers</div><div class="down">↓</div>
+<div class="box">Run the trained agent: {vs['imagine']['files']} imagination rollouts and {vs['observe']['files']} observed steps, recording x, h, z, a and the float result</div><div class="down">↓</div>
+<div class="box strong">Golden model in a closed loop → the expected h for the RTL; the float result → the accuracy report</div>
+</div>
+</div>''', ['results/step2/train_curve.md', 'results/step2/range_summary.json', 'results/step2/vector_set.json']))
+
+  # step 2b: accuracy
+  S.append(slide('Step 2 · Workload', 'The accuracy cost of fixed point', f'''
 <div class="tiles three">
 {tile('One step, fixed vs float', f"{acc['one_step']:.5f}", f"max error over {acc['one_step_steps']} steps; target ≤ 2⁻⁹ = {tg['one_step']:.5f}")}
 {tile('15-step closed loop, median', f"{acc['rollout_median']:.5f}", f"over {acc['rollout_files']} rollouts; target ≤ 2⁻⁶ = {tg['rollout_median']:.4f}")}
 {tile('15-step closed loop, worst', f"{acc['rollout_max']:.4f}", f"target ≤ 2⁻⁵ = {tg['rollout_every']:.4f}")}
 </div>
-<ul class="spaced">
-<li>DreamerV3 trained on walker-walk: {d['train']['episodes']} episodes, mean return {d['train']['first']} → {d['train']['last']} (first vs last 10); checkpoint at env step {n(d['train']['ckpt'])}.</li>
-<li>{vs['imagine']['files'] + vs['observe']['files'] + vs['directed']['files']} vector files: {vs['imagine']['files']} imagination rollouts, {vs['observe']['files']} observed steps, {vs['directed']['files']} directed edge cases (saturation, extremes).</li>
-<li>Baseline for one block step at batch 1: {base[('cpu', 'block', 1)]:.2f} µs on a server CPU, {base[('cuda', 'block', 1)]:.1f} µs on an H100.</li>
-</ul>''', ['results/step2/accuracy.json', 'results/step2/train_curve.md', 'results/step2/vector_set.json', 'results/step2/baseline.json']))
+<ul class="spaced small">
+<li><b>Error</b> = the largest |h<sub>fixed</sub> − h<sub>float</sub>| over every h value (h lies between −1 and 1); lower is better.</li>
+<li><b>One step:</b> fixed and float start from the same h. <b>Closed loop:</b> the fixed-point h is fed back for 15 steps, as on the hardware, so errors compound.</li>
+<li><b>Vectors:</b> {vs['imagine']['files'] + vs['observe']['files'] + vs['directed']['files']} files: {vs['imagine']['files']} imagination rollouts, {vs['observe']['files']} observed steps, {vs['directed']['files']} directed edge cases (saturation, extremes).</li>
+<li><b>Baseline</b>, one block step at batch 1 (float32): {base[('cpu', 'block', 1)]:.2f} µs on a server CPU, {base[('cuda', 'block', 1)]:.1f} µs on an H100.</li>
+</ul>''', ['results/step2/accuracy.json', 'results/step2/vector_set.json', 'results/step2/baseline.json']))
 
-  # 7. step 3: kernels
+  # step 3: kernels
   S.append(slide('Step 3 · Kernels and mapping', 'The step rewritten as C that CGRA-ME can map', f'''
 <div class="cols">
 <ul>
@@ -297,27 +462,31 @@ def slides(d):
 </tbody></table>
 </div>''', ['results/step3/native_check.json', 'results/step3/mapping.csv', 'results/step3/attempts.csv', 'rtl/generated/<arch>/manifest.json']))
 
-  # 8. step 3: the specialized array
-  grid = []
-  for row in range(4):
-    grid.append('<div class="mp">mem</div>')
-    for col in range(4):
-      kind = 'mac' if col == 0 else 'act' if col == 3 else 'pe'
-      grid.append(f'<div class="pe {kind}">{ {"mac": "MAC", "act": "ACT", "pe": "PE"}[kind] }</div>')
-    grid.append('<div class="mp">mem</div>')
-  S.append(slide('Step 3 · Specialized architecture', '<code>gru</code>: HyCUBE plus what this kernel needs', f'''
-<div class="cols">
-<div class="arraywrap"><div class="array">{''.join(grid)}</div>
-<div class="caption">gru 4×4: HyCUBE's PEs and crossbar interconnect, built from CGRA-ME's own modules</div></div>
-<ul>
-<li><b>MAC PEs</b> (left column): a multiplier feeds the ALU, so one PE computes s + x·w per cycle.</li>
-<li><b>ACT PEs</b> (right column): custom ops <code>act16</code> (tanh or sigmoid with the table in a ROM) and <code>rsat16</code> (round, shift, saturate).</li>
-<li><b>Memory ports on both sides of every row:</b> 8, against HyCUBE's 4.</li>
-<li>So the step needs {len(man['gru4']['runs'])} kernel runs instead of {len(man['hycube4']['runs'])}, and fewer configuration loads.</li>
-</ul>
-</div>''', ['cgra/archs/GruArch.cpp', 'cgra/ops/gen_ops.py', 'rtl/generated/<arch>/manifest.json']))
+  # step 3: the two 4x4 architectures side by side
+  h4, g4, h8f = F['hycube4'], F['gru4'], F['hycube8']
+  S.append(slide('Step 3 · Architectures', 'HyCUBE 4×4 vs <code>gru</code> 4×4: same size, different PEs', f'''
+<div class="cmp2">
+<div class="archcol"><div class="subhead">HyCUBE 4×4 (CGRA-ME's built-in, unmodified)</div>
+<div class="archrow">{array_grid('hycube')}
+<ul class="tiny">
+<li>{h4['pes']} identical PEs: an ALU (add, sub, mul, logic, shifts, compare), registers, and a crossbar to the N, E, S and W neighbours.</li>
+<li>{h4['mem']} memory ports, left column only; {h4['io']} IO pins.</li>
+<li>s + x·w takes two ALU operations; tanh and sigmoid take many, plus two table loads.</li>
+<li>Our step: <b>{h4['runs']} kernel runs, {h4['loads']} configuration loads</b>, {h4['contexts']} contexts.</li>
+</ul></div></div>
+<div class="archcol"><div class="subhead"><code>gru</code> 4×4 (ours: <code>cgra/archs/GruArch.cpp</code>)</div>
+<div class="archrow">{array_grid('gru')}
+<ul class="tiny">
+<li>The same PEs and crossbar, plus <b>MAC PEs</b> (left): a multiplier feeds the ALU, so s + x·w is one operation.</li>
+<li><b>ACT PEs</b> (right): <code>act16</code> is tanh or sigmoid (table in a ROM), <code>rsat16</code> rounds, shifts and saturates; one operation each.</li>
+<li>{g4['mem']} memory ports, both sides of every row; {g4['io']} IO pins.</li>
+<li>Our step: <b>{g4['runs']} kernel runs, {g4['loads']} configuration loads</b>, {g4['contexts']} contexts.</li>
+</ul></div></div>
+</div>
+<p class="caption2">Both go through the same CGRA-ME flow (mapper, Verilog, bitstreams). HyCUBE 8×8 is the 4×4 design scaled up: {h8f['pes']} PEs, {h8f['mem']} memory ports, {h8f['io']} IO pins.</p>''',
+                   ['cgra/archs/GruArch.cpp', 'rtl/generated/<arch>/manifest.json']))
 
-  # 9. step 4
+  # step 4
   S.append(slide('Step 4 · RTL integration', '<code>gru_block</code>: one block step per start pulse', f'''
 <div class="cols">
 <div class="blockdiag">
@@ -336,32 +505,46 @@ def slides(d):
 </ul>
 </div>''', ['rtl/generated/<arch>/manifest.json', 'results/step4/lint.json', 'results/step4/shared_array.json', 'results/step4/protocol.json']))
 
-  # 10. step 5: verification and cycles
-  reg = d['reg']
-  S.append(slide('Step 5 · Verification', 'Bit-exact everywhere; configuration dominates', f'''
-<div class="cols wide-left">
-<div>{cycles_chart(d)}</div>
-<ul class="small">
-<li><b>Regression:</b> every vector file runs as a closed-loop rollout on every array: {reg['gru4']['files']} files, {reg['gru4']['steps']} steps; with all 8 blocks, {words:,} h words per array, 0 mismatches.</li>
-<li>Every RTL cycle is accounted for: configuration + kernels + overhead.</li>
-<li>The Step 3 analytical model is within {min(agree):.1f}–{max(agree):.1f}%.</li>
-</ul>
-</div>''', ['results/step5/regression.json', 'results/step5/regression_8blocks_<arch>.json', 'results/step5/cycles.csv']))
+  # step 5a: verification, and what its numbers mean
+  cyc_txt = ' · '.join(f'{NAME[a]} {n(cyc[a]["rtl_start_to_done"])}' for a in ARCHS)
+  vrows = [
+      ('Vector files, steps', 'Every committed vector file replayed as one closed-loop rollout on block 0; the host never rewrites h',
+       f"{reg['gru4']['files']} files, {reg['gru4']['steps']} steps per array", 'more: more coverage'),
+      ('h words checked', 'Every h value after every step, compared with the golden model (64 per step)',
+       f"{reg['gru4']['checked']:,} per array; {words:,} with all 8 blocks", 'more: more coverage'),
+      ('Mismatches', 'h values that differ from the golden model in any bit', '0 on every array', 'must be 0'),
+      ('Start-to-done cycles', 'One block step, from start to done; the same in every step, since the schedule is static',
+       cyc_txt, 'lower'),
+      ('RTL ÷ model', "Measured cycles over Step 3's analytical estimate, which leaves out the pipeline fill and drain tails",
+       f"{1 + min(agree) / 100:.3f} – {1 + max(agree) / 100:.3f}", 'close to 1'),
+  ]
+  vt = ''.join(f'<tr><td><b>{a}</b></td><td>{b}</td><td>{c}</td><td class="better">{dd}</td></tr>' for a, b, c, dd in vrows)
+  S.append(slide('Step 5 · Verification', 'Is the RTL right? Bit-exact against the golden model', f'''
+<table class="data verify"><thead><tr><th>Number</th><th>What it means</th><th>Result</th><th>Better</th></tr></thead><tbody>{vt}</tbody></table>
+<p class="caption2">Bit-exact means the hardware computes exactly the spec's fixed-point step: the golden model is the reference, and Step 2 measured how far that step is from float. The regression runs in Verilator with cocotb on each array's generated RTL.</p>''',
+                   ['results/step5/regression.json', 'results/step5/regression_8blocks_<arch>.json', 'results/step5/cycles.csv']))
 
-  # 11. step 5: comparison
-  S.append(slide('Step 5 · Evaluation', 'Specialization pays, in cycles and in area × time', f'''
-<div class="tiles four">
-{tile('Cycles per block step', f'{speed:.2f}× fewer', f"gru 4×4: {host['gru4']:,} vs HyCUBE 4×4: {host['hycube4']:,} (with host)")}
-{tile('Logic area (Nangate45)', f"{area['gru4']:,.0f} µm²", f"vs {area['hycube4']:,.0f} µm² for HyCUBE 4×4")}
-{tile('Area × cycles', f'{axc:.2f}', 'relative to HyCUBE 4×4 (lower is better)')}
-{tile('Area × time', f'{axt:.2f}', f"slowest PE path {path['gru4']:.0f} ps vs {path['hycube4']:.0f} ps")}
-</div>
-<ul class="spaced">
-<li><b>Bigger generic array is slower:</b> HyCUBE 8×8 runs at {h8:.2f}× the 4×4's speed; its longer bitstreams cost more than its lower IIs save.</li>
-<li><b>Against a CPU and a GPU</b> (float32, batch 1): one array at its clock bound needs ≥ {bound['gru4']:.1f} µs per block step, against {base[('cpu', 'block', 1)]:.2f} µs (CPU) and {base[('cuda', 'block', 1)]:.1f} µs (H100). The CGRA's case rests on area and energy; energy was not measured.</li>
-</ul>''', ['results/step5/cycles.csv', 'results/step5/synth.json', 'results/step2/baseline.json']))
+  # step 5b: where the cycles go
+  defs = [
+      ('Configuration load', "One kernel's bitstream shifted into the array's scan chain, 1 bit per cycle, with the array idle; once per change of kernel. Cycles = loads × chain bits.", 'lower: no computing happens'),
+      ('Kernel run', 'The array executing one kernel: II × its iterations, plus the pipeline filling.', 'lower: a lower II or fewer runs'),
+      ('Controller overhead', 'After each run: II, a drain tail of 8·II + 64 cycles so the last stores land, and 1 stop cycle.', 'lower: fewer runs'),
+      ('Start to done', 'One block step: the three added up. With host transfers: + 128 cycles to write x and read h.', 'lower'),
+      ('Configuration share', 'Configuration cycles ÷ start to done.', 'lower: more of the time is computing'),
+  ]
+  dt = ''.join(f'<tr><td><b>{a}</b></td><td>{b}</td><td class="better">{c}</td></tr>' for a, b, c in defs)
+  S.append(slide('Step 5 · Cycles', 'Where the cycles of one block step go', f'''
+{timeline_svg(m)}
+<table class="data defs"><thead><tr><th>Term</th><th>What it is</th><th>Better</th></tr></thead><tbody>{dt}</tbody></table>''',
+                   ['results/step5/cycles.csv', 'results/step4/shared_array.json', 'rtl/generated/<arch>/manifest.json']))
 
-  # 12. step 6
+  # step 5c: the comparison table
+  S.append(slide('Step 5 · Evaluation', '<code>gru</code> 4×4 vs HyCUBE 4×4 and 8×8', f'''
+{compare_table(m)}
+<p class="caption2 small">Bold: the best value in each row. Block step at the clock bound = cycles with host transfers × the slowest module path (a lower bound).</p>''',
+                   ['results/step5/cycles.csv', 'results/step5/synth.json', 'rtl/generated/<arch>/manifest.json']))
+
+  # step 6
   S.append(slide('Step 6 · Reproduction and audit', 'One command re-checks everything', f'''
 <div class="cols">
 <ul>
@@ -378,15 +561,16 @@ def slides(d):
 </div>
 </div>''', ['results/step6/reproduce_fast.json', 'docs/WRITEUP.md']))
 
-  # 13. takeaways
+  # takeaways
   S.append(slide('Takeaways', 'What we learned, and what would come next', f'''
 <div class="cols">
 <div>
 <div class="subhead">Results</div>
 <ul class="small">
-<li>A workload-specialized CGRA beats a generic one of the same size: {speed:.2f}× fewer cycles, {axc:.2f} area × cycles.</li>
+<li>A workload-specialized CGRA beats a generic one of the same size: {speed:.2f}× fewer cycles, {axc:.2f} area × cycles, {axt:.2f} area × time.</li>
 <li>CGRA-ME's 1-bit scan chain dominates: {share['hycube4']:.1f}% (HyCUBE 4×4), {share['hycube8']:.1f}% (8×8), {share['gru4']:.1f}% (gru) of a block step.</li>
 <li>Bit-exact from the trained model's data to the generated RTL on all three arrays.</li>
+<li>Against a CPU and a GPU (float32, batch 1): ≥ {bound['gru4']:.1f} µs per block step on one array, against {base[('cpu', 'block', 1)]:.2f} µs (CPU) and {base[('cuda', 'block', 1)]:.1f} µs (H100). The CGRA's case would rest on area and energy; energy was not measured.</li>
 </ul>
 </div>
 <div>
@@ -398,7 +582,7 @@ def slides(d):
 <li>The larger size12m preset, with weights streamed from off-array memory.</li>
 </ul>
 </div>
-</div>''', ['results/step5/cycles.csv', 'results/step5/synth.json', 'docs/WRITEUP.md']))
+</div>''', ['results/step5/cycles.csv', 'results/step5/synth.json', 'results/step2/baseline.json']))
   return S
 
 
@@ -465,13 +649,6 @@ td.sched { font-size:16px; line-height:1.6; } td.sched .k { white-space:nowrap; 
 .fsm { margin-top:10px; font-size:15px; color:var(--muted); }
 .fsm span { display:inline-block; border:1px solid var(--axis); border-radius:14px; padding:3px 10px; margin:0 4px;
   color:var(--ink); font-size:14px; }
-.arraywrap { display:flex; flex-direction:column; align-items:center; }
-.array { display:grid; grid-template-columns:30px repeat(4, 74px) 30px; grid-auto-rows:74px; gap:8px; }
-.pe { border-radius:8px; display:grid; place-items:center; font-weight:600; font-size:15px; border:1px solid var(--axis); }
-.pe.mac { background:var(--mac); } .pe.act { background:var(--act); }
-.mp { border-radius:6px; background:var(--chip); display:grid; place-items:center; font-size:11px; color:var(--ink2);
-  writing-mode:vertical-rl; }
-.caption { font-size:14px; color:var(--muted); margin-top:14px; text-align:center; max-width:420px; }
 .legend { display:flex; gap:22px; font-size:14px; color:var(--ink2); margin:0 0 6px 112px; }
 .key { display:inline-flex; align-items:center; gap:7px; }
 .sw { width:12px; height:12px; border-radius:3px; display:inline-block; }
@@ -483,6 +660,40 @@ svg .tick { fill:var(--muted); font-size:12px; font-variant-numeric:tabular-nums
 svg .rowlabel { fill:var(--ink2); font-size:15px; } svg .total { fill:var(--ink); font-size:15px; font-weight:600; }
 svg .hit { fill:transparent; cursor:default; outline:none; }
 svg .hit:hover, svg .hit:focus-visible { fill:var(--ink); fill-opacity:.08; }
+.caption2.small { font-size:13.5px; margin-top:8px; }
+.caption2 { font-size:15px; color:var(--ink2); line-height:1.45; margin:14px 0 0; max-width:1100px; }
+ul.tiny { font-size:14.5px; line-height:1.38; padding-left:1em; } ul.tiny li { margin-bottom:7px; }
+/* dataflow graph */
+.dfg { position:relative; }
+.dfedges { position:absolute; left:0; top:0; overflow:visible; }
+.edge { fill:none; stroke:var(--muted); stroke-width:1.5; } .ahead { fill:var(--muted); }
+.dfnode { position:absolute; box-sizing:border-box; border:1px solid var(--axis); border-radius:8px; background:var(--surface);
+  display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:4px 8px; }
+.dfnode.in { background:var(--chip); border-color:transparent; }
+.dfnode .main { font-size:15px; font-weight:600; line-height:1.2; }
+.dfnode .det { font-size:12.5px; color:var(--ink2); margin-top:6px; line-height:1.3; }
+.dfnode .tags { font-size:11.5px; color:var(--ink2); margin-top:5px; line-height:1.35; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dfnode .tags span { color:var(--muted); font-family:system-ui, -apple-system, "Segoe UI", sans-serif; }
+.dflabel { position:absolute; transform:translate(-50%, -100%); font-size:13px; color:var(--ink2); white-space:nowrap;
+  background:var(--surface); padding:0 3px; line-height:1.2; }
+/* the two 4x4 arrays */
+.cmp2 { display:grid; grid-template-columns:1fr 1fr; gap:40px; }
+.archrow { display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:start; }
+.agrid { display:grid; grid-template-columns:20px repeat(4, 46px) 20px; grid-template-rows:20px repeat(4, 46px) 20px; gap:5px; }
+.cell { border-radius:5px; display:grid; place-items:center; font-size:10.5px; color:var(--muted); }
+.cell.side { writing-mode:vertical-rl; }
+.cell.pe, .cell.mac, .cell.act { border:1px solid var(--axis); color:var(--ink); font-weight:600; font-size:13px; }
+.cell.mac { background:var(--mac); } .cell.act { background:var(--act); }
+.cell.mem { background:var(--chip); color:var(--ink2); }
+.cell.io { border:1px solid var(--grid); }
+.cell.corner { visibility:hidden; }
+/* tables with explanations */
+table.cmp { font-size:14px; } table.cmp td, table.cmp th { padding:2px 12px 2px 0; line-height:1.35; }
+table.cmp tr.section td { font-weight:600; color:var(--accent); font-size:13px; padding-top:6px; border-bottom:1px solid var(--axis); }
+td.better, th.better { color:var(--ink2); font-size:.92em; white-space:nowrap; }
+table.verify { font-size:16px; } table.verify td { padding:9px 14px 9px 0; }
+table.defs { font-size:14.5px; margin-top:12px; } table.defs td, table.defs th { padding:5px 14px 5px 0; }
+svg .seglabel { fill:var(--ink2); font-size:11px; }
 .tip { position:fixed; z-index:10; pointer-events:none; background:var(--surface); color:var(--ink);
   border:1px solid var(--axis); border-radius:6px; padding:6px 9px; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.12); }
 .pageno { display:flex; align-items:center; gap:8px; white-space:nowrap; }

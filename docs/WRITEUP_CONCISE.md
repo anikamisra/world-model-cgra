@@ -8,6 +8,8 @@ This is the short version: what each step built and what it measured. The full w
 
 DreamerV3's world model (the RSSM) runs one GRU update of its deterministic state h for every observed and every imagined time step. h is split into 8 independent blocks of 64, each with its own 64×192 weights, and the block step is g = x·W + b, then r = σ(g_r), c = tanh(r ⊙ g_c), u = σ(g_u − 1) and h ← h + u ⊙ (c − h). The project takes that block step from a trained agent down to RTL on coarse-grained reconfigurable arrays (CGRAs) mapped with CGRA-ME 2.0.1. It compares the generic HyCUBE (4×4 and 8×8) with `gru`, a 4×4 array specialized for this kernel, and checks every array bit for bit against a fixed-point golden model.
 
+**Dataflow of one block step.** Each g needs all 64 products of its column, so the 64×192 multiply-accumulate finishes before any gate starts. r must come before c = tanh(r ⊙ g_c); u does not depend on r or c; the blend needs c, u and the old h. Within a step the 8 blocks are independent. Between steps, DreamerV3's host layers mix all 8 blocks (plus the stochastic state and the action) to build the next x, so they run on the host: on the CGRA, W and h stay in the scratchpad, and per step the host writes x (64 words) and reads h (64 words).
+
 ## Headline results
 
 | | HyCUBE 4×4 | HyCUBE 8×8 | gru 4×4 |
@@ -41,13 +43,15 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
 
 ## Step 2: Workload and vectors
 
+**Why train the agent?** Not for bit-exactness: the RTL matches the golden model on any weights, and the 8 directed vectors are synthetic. Training provides what random weights cannot: real value ranges to size the fixed-point formats (the largest |x| is 9.66 against a limit of 16, |W| 2.57 against 4, the largest accumulator partial sum 20.3 against 128; `results/step2/range_summary.json`), real dynamics to measure what fixed point costs (rounding errors compound over 15-step rollouts, and a few real rollouts amplify them chaotically), and the real workload the spec asks the RTL to be verified on. After training, the agent is only run (inference) to record the vectors; the CPU and H100 baseline times the same step and does not depend on the weights.
+
 **What.** DreamerV3 is trained on walker-walk, and test vectors are dumped from the trained model: 15-step imagination rollouts, observed steps, and hand-made directed cases that hit the format limits. A closed-loop replay (the fixed-point h fed back through a float host model) measures what fixed point costs in accuracy, and JAX timings on a CPU and an H100 give a baseline.
 
 **Results.**
 - Training: 1088 episodes, mean return 36.7 → 969.1 (first vs last 10); vectors from the checkpoint at env step 1,083,520 (`results/step2/train_curve.md`).
 - Vectors: 20 imagination rollouts (300 steps), 10 observed steps and 8 directed cases (`results/step2/vector_set.json`).
 - Ranges: no format trigger fires; the largest accumulator partial sum is 20.28 against a limit of 128, and the largest x 9.66 against 16 (`results/step2/range_summary.json`).
-- Accuracy (`results/step2/accuracy.json`): one step 0.00102 (target 2⁻⁹ = 0.00195); 15-step closed loop, median rollout 0.00657 (target 2⁻⁶ = 0.0156) and worst 0.0236 (target 2⁻⁵ = 0.0312).
+- Accuracy, as the largest |h_fixed − h_float| over every h value (h lies between −1 and 1; lower is better). One step starts both from the same h; the closed loop feeds the fixed-point h back for 15 steps, as the hardware does. Results (`results/step2/accuracy.json`): one step 0.00102 (target 2⁻⁹ = 0.00195); 15-step closed loop, median rollout 0.00657 (target 2⁻⁶ = 0.0156) and worst 0.0236 (target 2⁻⁵ = 0.0312).
 - Baseline, one block step at batch 1 (float32): 9.57 µs on the server CPU, 37.8 µs on the H100 (`results/step2/baseline.json`).
 
 ## Step 3: Kernels and mapping
@@ -59,6 +63,7 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
   - HyCUBE 4×4: `gru_mac1` ×3 (II 1), `gru_pre` ×3 (II 2), `gru_act` ×3 (II 5), `gru_rc` (II 2), `gru_blend` (II 3).
   - HyCUBE 8×8: `gru_mac1` ×3 (II 1), `gru_pre` ×3 (II 1), `gru_act` ×3 (II 2), `gru_rc` (II 1), `gru_blend` (II 2).
   - gru 4×4: `gru_mac` (II 2), `gru_gate_r_x` (II 3), `gru_gate_h_x` (II 2).
+- HyCUBE 4×4 against gru 4×4 (`rtl/generated/<arch>/manifest.json`): both have 16 PEs with an ALU, registers and a crossbar to the N, E, S and W neighbours. HyCUBE has 4 memory ports (left column) and 12 IO pins; a multiply-add takes two ALU operations, and tanh and sigmoid take many plus two table loads. gru adds multiply-add PEs (left column: s + x·w in one operation), activation PEs (right column: `act16` and `rsat16`, one operation each), and 8 memory ports on both sides (8 IO pins). So one block step takes 3 kernel runs and 3 configuration loads on gru, against 11 runs and 6 loads on HyCUBE. HyCUBE 8×8 has 64 PEs and 8 memory ports.
 - The C kernels are bit-exact with the golden model natively in all 3 splits: 2,656 block steps each, 0 mismatches (`results/step3/native_check.json`).
 - Each GRU mapping is simulated on CGRA-ME's own RTL with its own bitstream: 14 of 14 pass (`results/step3/mapping.csv`).
 
@@ -77,16 +82,35 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
 
 **Results.**
 - Regression: block 0 of 38 files (332 steps), then all 8 blocks: 169,984 h words per array, 0 mismatches on every array (`results/step5/regression.json`, `results/step5/regression_8blocks_<arch>.json`).
-- Cycles per block step (`results/step5/cycles.csv`): every cycle is accounted for (configuration loads + kernel runs + controller overhead); the analytical model is within 1.5–2.5%.
+- What the cycle numbers mean (lower is better for all of them):
+  - **Configuration load:** one kernel's bitstream shifted into the array's scan chain, 1 bit per cycle, with the array idle; once per change of kernel. Cycles = loads × chain bits. No computing happens.
+  - **Kernel run:** the array executing one kernel: II × its iterations, plus the pipeline filling.
+  - **Controller overhead:** after each run, II, a drain tail of 8·II + 64 cycles so the last stores land, and 1 stop cycle; it grows with the number of runs.
+  - **Start to done:** one block step, the three added up; **with host transfers** adds 128 cycles to write x and read h. **Configuration share:** configuration cycles ÷ start to done.
+- Every cycle is accounted for; the analytical model is within 1.5–2.5% (`results/step5/cycles.csv`). The full comparison (`results/step5/cycles.csv`, `results/step5/synth.json`, `rtl/generated/<arch>/manifest.json`; bold is the best value in each row):
 
-| | HyCUBE 4×4 | HyCUBE 8×8 | gru 4×4 |
-| --- | --- | --- | --- |
-| Configuration loads | 32,898 | 51,462 | 10,482 |
-| Kernel runs | 14,361 | 13,479 | 8,673 |
-| Controller overhead | 976 | 850 | 258 |
-| Start to done | 48,235 | 65,791 | 19,413 |
+| | HyCUBE 4×4 | HyCUBE 8×8 | gru 4×4 | Better |
+| --- | --- | --- | --- | --- |
+| **Array** |  |  |  | |
+| Processing elements (PEs) | 16 | 64 | 16 |  |
+| Memory ports | 4 | 8 | 8 |  |
+| Contexts (the largest II) | 5 | 2 | 3 |  |
+| **One block step (cycles)** |  |  |  | |
+| Kernel runs | 11 | 11 | **3** | lower |
+| Configuration loads × chain bits | 6 × 5,483 = 32,898 | 6 × 8,577 = 51,462 | **3 × 3,494 = 10,482** | lower |
+| Kernel runs, cycles | 14,361 | 13,479 | **8,673** | lower |
+| Controller overhead | 976 | 850 | **258** | lower |
+| Start to done | 48,235 | 65,791 | **19,413** | lower |
+| With host transfers (x in, h out) | 48,363 | 65,919 | **19,541** | lower |
+| Speed vs HyCUBE 4×4 | 1.00× | 0.73× | **2.47×** | higher |
+| **Hardware (Nangate45 cells; memories not included)** |  |  |  | |
+| Logic area, µm² (array + controller) | **170,912** | 579,471 | 186,895 | lower |
+| Slowest module path, ps (clock bound) | 2311 (≤ 433 MHz) | **1715 (≤ 583 MHz)** | 3535 (≤ 283 MHz) | lower |
+| Block step at that clock, µs (at least) | 111.8 | 113.1 | **69.1** | lower |
+| Area × cycles vs HyCUBE 4×4 | 1.00 | 4.62 | **0.44** | lower |
+| Area × time vs HyCUBE 4×4 | 1.00 | 3.43 | **0.68** | lower |
 
-- Synthesis (`results/step5/synth.json`): see the headline table. `gru`'s fused multiply-add lengthens its slowest PE path to 3535 ps, against 2311 ps on HyCUBE 4×4.
+- Synthesis (`results/step5/synth.json`): see the table above. `gru`'s fused multiply-add lengthens its slowest PE path to 3535 ps, against 2311 ps on HyCUBE 4×4.
 - Against a CPU and a GPU (float32, batch 1): one array at its clock bound needs at least 69.1 µs per block step (gru 4×4), against 9.57 µs and 37.8 µs (`results/step5/cycles.csv`, `results/step5/synth.json`, `results/step2/baseline.json`). The CGRA's case would rest on area and energy, and energy is not measured.
 
 ## Step 6: Reproduction and audit

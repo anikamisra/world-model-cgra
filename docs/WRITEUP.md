@@ -758,6 +758,7 @@ Step 6 makes the project checkable in one command and finishes this write-up: th
 | `scripts/reproduce_report.py` | `--fast`'s per-step exit codes and wall times → `results/step6/reproduce_fast.{json,md}` |
 | `scripts/verify_fresh_clone.sh` | `make reproduce-fast` in a fresh clone of the current commit |
 | `scripts/check_writeup.py` | Every result number in this file cites a `results/` file |
+| `scripts/make_slides.py`, `scripts/make_writeup_concise.py` | Added after Step 6: `docs/slides.html` (a slide deck) and `docs/WRITEUP_CONCISE.md` (this write-up, briefly), generated from `results/`; `make slides`, `make writeup-concise`, `make summaries-check` |
 | `results/step2/vector_set.{json,md}`, `results/step1/numerics.md` (new section) | Results that were quoted here but not yet written to `results/`: the vector set's sizes (`workload/manifest.py check`) and the `tanh_fx` monotonicity dips (`golden/numerics.py`) |
 
 ### How it works

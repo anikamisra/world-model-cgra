@@ -10,7 +10,7 @@ HW := scripts/hw.sh
 
 .PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 _verify-step5 _verify-step6 submodules setup-python setup-hw setup-cgrame setup-pdk check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
-        reproduce-fast reproduce-full
+        reproduce-fast reproduce-full slides writeup-concise summaries-check
 
 # Wall times of setup and verify targets are recorded in results/stepN/runtime.json.
 TIMEIT = python3 scripts/timeit.py
@@ -138,6 +138,15 @@ _verify-step6:
 	scripts/verify_fresh_clone.sh
 	$(PY) scripts/check_writeup.py
 	@echo "verify-step6: PASS"
+
+# ---- Team summaries, generated from results/ (every number is read from its results/ file) ----
+slides:            # docs/slides.html: the slide deck (open in a browser)
+	$(PY) scripts/make_slides.py
+writeup-concise:   # docs/WRITEUP_CONCISE.md: each step and its results, briefly
+	$(PY) scripts/make_writeup_concise.py
+summaries-check:   # both are what the committed results produce
+	$(PY) scripts/make_slides.py --check
+	$(PY) scripts/make_writeup_concise.py --check
 
 # Setup check, then verify-step0 ... verify-step5 (committed inputs; no training, no network).
 reproduce-fast:

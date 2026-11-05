@@ -3,9 +3,12 @@
 Usage (repo root): python3 scripts/check_writeup.py
 Exits 1 and lists the offending blocks otherwise.
 
-Scope: the parts of the write-up that report results: the Overview, every "### Results" and
-"### Rerun from a fresh clone" section, and "Known limitations". (The other sections hold design
-parameters and spec targets, whose sources are params/gru_params.yaml and docs/RSSM_team_plan.md.)
+Scope: the parts of the write-up that report results: the Overview, every "### Results",
+"### Rerun from a fresh clone" and "### Findings while verifying" section, and "Known limitations".
+The other sections hold design parameters, spec targets and process facts, whose sources are
+params/gru_params.yaml and docs/RSSM_team_plan.md; a result quoted there (e.g. under "Deviations from
+the spec") cites its results/ file by convention, which this check does not enforce, but every
+citation anywhere must name an existing file, and a bare name exactly one file under results/.
 Rule: in scope, every paragraph, bullet item and table that contains a number cites a results
 file: a path under results/, or the file name of one (e.g. `cycles.md`, which must then be unique
 under results/). A table or a list may be cited once, by the paragraph that introduces it (the one
@@ -21,7 +24,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 WRITEUP = REPO / 'docs' / 'WRITEUP.md'
 RESULTS = REPO / 'results'
-SCOPED = re.compile(r'^(## Overview|### Results|### Rerun from a fresh clone|## Known limitations)')
+SCOPED = re.compile(r'^(## Overview|### Results|### Rerun from a fresh clone|### Findings while verifying|'
+                    r'## Known limitations)')
 NOT_NUMBERS = [
     r'`[^`]*`',                                  # inline code
     r'\[[^\]]*\]\([^)]*\)',                       # links (their targets are checked separately)
@@ -97,12 +101,17 @@ def main():
   lines = WRITEUP.read_text().splitlines()
   bad, missing = [], []
   bl = blocks(lines)
+  ambiguous = []
   for idx, (section, line_no, text, kind) in enumerate(bl):
     names = cites(text)
     for n in names:  # a cited results file must exist (bare names may also be other committed files)
       if not resolve(n) and (n.startswith('results/') or not any(list(REPO.rglob(e)) for e in expand(n))):
         missing.append((line_no, n))
-    scoped = any(SCOPED.match(h) for h in [section]) or section.startswith('## Overview') or section.startswith('## Known')
+      if not n.startswith('results/') and '<' not in n and '*' not in n:  # a bare name names one file
+        many = [e for e in expand(n) if len(list(RESULTS.rglob(e))) > 1]
+        if many:
+          ambiguous.append((line_no, n, many))
+    scoped = bool(SCOPED.match(section))
     if not scoped or not has_number(text):
       continue
     ok = any(resolve(n) for n in names)
@@ -122,10 +131,12 @@ def main():
     print(f'docs/WRITEUP.md:{line_no}: [{section}] number without a results/ citation: {first}')
   for line_no, n in missing:
     print(f'docs/WRITEUP.md:{line_no}: cites {n}, which does not exist')
-  n_scoped = sum(1 for s, _, t, _ in bl if (SCOPED.match(s) or s.startswith(('## Overview', '## Known'))) and has_number(t))
+  for line_no, n, many in ambiguous:
+    print(f'docs/WRITEUP.md:{line_no}: cites {n}, but results/ has several {", ".join(many)}: give the path')
+  n_scoped = sum(1 for s, _, t, _ in bl if SCOPED.match(s) and has_number(t))
   print(f'check_writeup: {n_scoped} result blocks with numbers, {len(bad)} without a results/ citation, '
-        f'{len(missing)} citations of missing files')
-  return 1 if bad or missing else 0
+        f'{len(missing)} citations of missing files, {len(ambiguous)} ambiguous bare names')
+  return 1 if bad or missing or ambiguous else 0
 
 
 if __name__ == '__main__':

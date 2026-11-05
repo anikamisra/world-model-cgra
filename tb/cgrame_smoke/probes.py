@@ -115,7 +115,8 @@ def main():
        'unpatched_wrong_on_negative': any(not x['unpatched_ok'] for x in rows if x['a'] < 0)}, indent=2) + '\n')
   print((OUT / 'ashr_probe.json').read_text())
   print(json.dumps(ir['clamp_loop_dfg']))
-  ok = ir['clamp_loop_dfg']['generated'] and bool(rows) and all(x['patched_ok'] for x in rows)
+  ok = (ir['clamp_loop_dfg']['generated'] and not ir['clamp_loop_dfg']['unsupported_present']
+        and bool(rows) and all(x['patched_ok'] for x in rows))
   return 0 if ok else 1
 
 

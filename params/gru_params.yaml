@@ -1,5 +1,5 @@
 # Single source of truth for the GRU-block kernel (docs/RSSM_team_plan.md §3.1 and §3.4).
-# params/gen_params.py turns this into golden/params.py and rtl/gru_params_pkg.sv;
+# params/gen_params.py turns this into golden/params.py, rtl/gru_params_pkg.sv and cgra/kernels/gru_params.h;
 # `python params/gen_params.py --check` fails if those files are stale.
 
 preset: size1m

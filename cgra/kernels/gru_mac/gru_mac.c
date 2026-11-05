@@ -6,6 +6,9 @@
 // S_g equally), and drain iterations past the end write S_g[B + D ...] (pad). Sums wrap modulo 2^32; the differences are
 // exact because every accumulator fits Q7.24.
 #include "../gru_kernel.h"
+#if GRU_B != 64
+#error "jj = k >> 6 below is k / B for B = 64 only"
+#endif
 
 void gru_mac(int n) {
   unsigned sr = 0, sc = 0, su = 0;

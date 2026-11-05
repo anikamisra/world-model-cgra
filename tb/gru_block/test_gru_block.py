@@ -65,8 +65,10 @@ async def gru_step(dut):
   await host_write(dut, P.ADDR_H, read_hex(hexdir / 'h0.hex'))
   x = read_hex(hexdir / 'x.hex')
   h_expect = read_hex(hexdir / 'h_expect.hex')
+  assert len(x) >= steps * B and len(h_expect) >= steps * B, \
+      f'{steps} steps need {steps * B} words: x.hex has {len(x)}, h_expect.hex {len(h_expect)}'
 
-  cycles, mismatches, first = [], 0, []
+  cycles, mismatches, first, checked = [], 0, [], 0
   for t in range(steps):
     await host_write(dut, P.ADDR_X, x[t * B:(t + 1) * B])
     await FallingEdge(dut.clk)
@@ -79,11 +81,13 @@ async def gru_step(dut):
     await with_timeout(RisingEdge(dut.done), 2_000_000, 'us')
     cycles.append(round((get_sim_time(units='ns') - t0) / PERIOD_NS))
     h = await host_read(dut, P.ADDR_H, B)
+    assert len(h) == B
+    checked += B
     for i, (got, exp) in enumerate(zip(h, h_expect[t * B:(t + 1) * B])):
       if got != exp:
         mismatches += 1
         if len(first) < 8:
           first.append(dict(step=t, i=i, got=got, expected=exp))
   with open(os.environ['GB_RESULT_JSON'], 'w') as f:
-    json.dump(dict(checked=steps * B, mismatches=mismatches, cycles=cycles, first_mismatches=first), f)
+    json.dump(dict(checked=checked, mismatches=mismatches, cycles=cycles, first_mismatches=first), f)
   assert mismatches == 0, f'{mismatches} h words differ from h_expect: {first}'

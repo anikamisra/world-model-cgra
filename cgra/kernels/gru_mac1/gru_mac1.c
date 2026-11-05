@@ -4,6 +4,9 @@
 //   s_base = CGRA_SUM + g*SUM_STRIDE (its running-sum array).
 // Each input is combined directly with a loop-variant value so LICM keeps it a plain input.
 #include "../gru_kernel.h"
+#if GRU_B != 64
+#error "jj = k >> 6 below is k / B for B = 64 only"
+#endif
 
 void gru_mac1(int n, int w_base, int s_base) {
   unsigned s = 0;

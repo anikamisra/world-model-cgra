@@ -8,8 +8,11 @@ Real data (imagine + observe files) checked against the triggers of spec §3.1:
   W, b (Q2.13, -1 folded):   revisit if any value reaches 4 in magnitude
   accumulator (Q7.24):       revisit if a partial sum reaches 128
 Partial sums are the running sums b + sum_{i<=n} x_i W_ij (bias first, i = 0..B-1) in float64 from
-the dumped float x, and in exact integers from the quantized x (golden.fixed.accumulate). The
-directed files are crafted to hit the limits on purpose and are reported separately.
+the dumped float x, and in exact integers (golden.fixed.accumulate) from the quantized dumped x and
+from the closed-loop x the RTL is driven with (spec §3.2: golden.host.host_f32 on the fixed-point h,
+golden.fixed.rollout_fx; for directed files the given x). The gate pre-activation row is the float
+dump's `pre`, DreamerV3's x W + b with the checkpoint bias (the update gate before its -1).
+The directed files are crafted to hit the limits on purpose and are reported separately.
 """
 import json
 import pathlib
@@ -34,10 +37,10 @@ def partial_peak_float(x, W, b_folded):
   return float(max(np.abs(run).max(), np.abs(b_folded).max()))
 
 
-def summarize(paths):
-  s = dict(files=len(paths), steps=0, max_abs_x=0.0, max_abs_w=0.0, max_abs_b_folded=0.0,
-           max_abs_acc_partial_float=0.0, max_abs_acc_partial_fixed=0.0, max_abs_pre=0.0,
-           max_abs_h=0.0, checkpoint_sha256=set())
+def summarize(paths, core=None):
+  s = dict(files=len(paths), steps=0, max_abs_x=0.0, max_abs_x_closed_loop=0.0, max_abs_w=0.0, max_abs_b_folded=0.0,
+           max_abs_acc_partial_float=0.0, max_abs_acc_partial_fixed=0.0, max_abs_acc_partial_closed_loop=0.0,
+           max_abs_pre=0.0, max_abs_h=0.0, checkpoint_sha256=set())
   for path in paths:
     d = vectorlib.load(path)
     x, W, b = d['x'], d['W'], d['b']
@@ -54,22 +57,34 @@ def summarize(paths):
       s['max_abs_acc_partial_float'] = max(s['max_abs_acc_partial_float'], partial_peak_float(xk, W[k], bf))
       _, peak = fixed.accumulate(fixed.q_x(xk), fixed.q_w(W[k]), fixed.q_w(bf))
       s['max_abs_acc_partial_fixed'] = max(s['max_abs_acc_partial_fixed'], peak / float(1 << P.ACC_FRAC))
+    # the closed loop the RTL replays (golden/npz2hex.py)
+    Wq = np.stack([fixed.q_w(W[k]) for k in range(P.BLOCKS)])
+    bq = np.stack([fixed.q_w(fixed.fold_bias(b[k])) for k in range(P.BLOCKS)])
+    if 'stoch' in d:
+      xq = fixed.rollout_fx(d['h_in'][0], d['stoch'], d['action'], Wq, bq, core)['xq']
+    else:
+      xq = fixed.q_x(x)
+    s['max_abs_x_closed_loop'] = max(s['max_abs_x_closed_loop'], float(np.abs(xq).max()) / (1 << P.X_FRAC))
+    for k in range(P.BLOCKS):
+      _, peak = fixed.accumulate(xq[:, k], Wq[k], bq[k])
+      s['max_abs_acc_partial_closed_loop'] = max(s['max_abs_acc_partial_closed_loop'], peak / float(1 << P.ACC_FRAC))
   s['checkpoint_sha256'] = sorted(s['checkpoint_sha256'])
   return s
 
 
 def triggers(s):
   return {
-      'x_reaches_16': s['max_abs_x'] >= LIMITS['x'],
+      'x_reaches_16': max(s['max_abs_x'], s['max_abs_x_closed_loop']) >= LIMITS['x'],
       'w_reaches_4': s['max_abs_w'] >= LIMITS['w'],
       'b_folded_reaches_4': s['max_abs_b_folded'] >= LIMITS['b_folded'],
-      'acc_partial_reaches_128': max(s['max_abs_acc_partial_float'], s['max_abs_acc_partial_fixed'])
-      >= LIMITS['acc_partial'],
+      'acc_partial_reaches_128': max(s['max_abs_acc_partial_float'], s['max_abs_acc_partial_fixed'],
+                                     s['max_abs_acc_partial_closed_loop']) >= LIMITS['acc_partial'],
   }
 
 
 def main():
-  real = summarize(vectorlib.files('imagine') + vectorlib.files('observe'))
+  core, _ = vectorlib.core_params()
+  real = summarize(vectorlib.files('imagine') + vectorlib.files('observe'), core)
   directed = summarize(vectorlib.files('directed'))
   fired = triggers(real)
   result = dict(real=real, directed=directed, limits=LIMITS, triggers=fired, pass_=not any(fired.values()))
@@ -77,11 +92,13 @@ def main():
   out = REPO / 'results' / 'step2'
   out.mkdir(parents=True, exist_ok=True)
   (out / 'range_summary.json').write_text(json.dumps(result, indent=2) + '\n')
-  rows = [('max abs x', 'max_abs_x', 'x'), ('max abs W', 'max_abs_w', 'w'),
-          ('max abs b (-1 folded)', 'max_abs_b_folded', 'b_folded'),
-          ('max abs accumulator partial sum (float)', 'max_abs_acc_partial_float', 'acc_partial'),
-          ('max abs accumulator partial sum (fixed)', 'max_abs_acc_partial_fixed', 'acc_partial'),
-          ('max abs gate pre-activation', 'max_abs_pre', None), ('max abs h', 'max_abs_h', None)]
+  rows = [('max abs x (float dump)', 'max_abs_x', 'x'), ('max abs x (closed loop, Q4.11)', 'max_abs_x_closed_loop', 'x'),
+          ('max abs W', 'max_abs_w', 'w'), ('max abs b (-1 folded)', 'max_abs_b_folded', 'b_folded'),
+          ('max abs accumulator partial sum (float, dumped x)', 'max_abs_acc_partial_float', 'acc_partial'),
+          ('max abs accumulator partial sum (fixed, dumped x)', 'max_abs_acc_partial_fixed', 'acc_partial'),
+          ('max abs accumulator partial sum (fixed, closed-loop x)', 'max_abs_acc_partial_closed_loop', 'acc_partial'),
+          ('max abs gate pre-activation (float dump, checkpoint bias)', 'max_abs_pre', None),
+          ('max abs h', 'max_abs_h', None)]
   md = ['# Range summary (Step 2)', '', 'Machine-written by `workload/range_summary.py` from the committed vectors.',
         '', f"Real data: {real['files']} files, {real['steps']} steps x {P.BLOCKS} blocks "
         f"(checkpoint {', '.join(c[:12] for c in real['checkpoint_sha256'])}). "

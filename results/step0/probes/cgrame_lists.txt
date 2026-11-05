@@ -3,7 +3,7 @@ CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
 Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
 For research and academic purposes only. Commercial use is prohibited.
 Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
-Compiled: Nov  2 2026 18:18:47
+Compiled: Nov  4 2026 23:37:28
 
 The list of registered mappers follows. The currently selected mapper is BothSmallTimeThenHeurFullTime
 BothSmallTimeThenHeurFullTime
@@ -23,7 +23,7 @@ CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
 Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
 For research and academic purposes only. Commercial use is prohibited.
 Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
-Compiled: Nov  2 2026 18:18:47
+Compiled: Nov  4 2026 23:37:28
 
 List of C++ CGRA Architectures: [ID: description]
 1: Adres CGRA Architecture
@@ -31,6 +31,7 @@ List of C++ CGRA Architectures: [ID: description]
 3: Elastic RIKEN Architecture
 adres: Adres CGRA Architecture
 elastic_RIKEN: Elastic RIKEN Architecture
+gru: world-model-cgra GRU-specialized CGRA
 hycube: HyCUBE CGRA Architecture
 
 $ cgrame --arch-opts-list adres
@@ -38,7 +39,7 @@ CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
 Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
 For research and academic purposes only. Commercial use is prohibited.
 Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
-Compiled: Nov  2 2026 18:18:47
+Compiled: Nov  4 2026 23:37:28
 
 List of options and defaults for architecture `adres' - `Adres CGRA Architecture'
 {
@@ -66,7 +67,7 @@ CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
 Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
 For research and academic purposes only. Commercial use is prohibited.
 Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
-Compiled: Nov  2 2026 18:18:47
+Compiled: Nov  4 2026 23:37:28
 
 List of options and defaults for architecture `hycube' - `HyCUBE CGRA Architecture'
 {
@@ -88,7 +89,7 @@ CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
 Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
 For research and academic purposes only. Commercial use is prohibited.
 Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
-Compiled: Nov  2 2026 18:18:47
+Compiled: Nov  4 2026 23:37:28
 
 Help for mapper `ClusteredMapper':
 
@@ -144,7 +145,7 @@ CGRA - Modelling and Exploration (http://cgra-me.ece.utoronto.ca/)
 Copyright (c) 2015-2023 University of Toronto. All Rights Reserved.
 For research and academic purposes only. Commercial use is prohibited.
 Please email questions to: Jason Anderson (janders@ece.utoronto.ca)
-Compiled: Nov  2 2026 18:18:47
+Compiled: Nov  4 2026 23:37:28
 
 Help for mapper `ILPMapper':
 

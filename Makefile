@@ -93,6 +93,8 @@ _verify-step3:
 	@# DFGs match the committed ones (map time ignored). Wall time: results/step3/runtime.json.
 	$(HW) python3 cgra/map.py --check
 	$(PY) eval/analytical_model.py
+	@# The model is a function of the committed mappings, schedules and Step 4 chain lengths.
+	git diff --exit-code -- results/step3/analytical.json
 	@echo "verify-step3: PASS"
 
 # ---- Step 4: RTL integration (gru_block on each array; needs the build from make setup-cgrame) ----
@@ -107,6 +109,8 @@ _verify-step4:
 	@# Every scheduled kernel's Step 3 testbench on the shared array, with its re-packed bitstream.
 	$(HW) python3 rtl/check_shared_array.py
 	$(HW) python3 tb/gru_block/run_smoke.py
+	@# Host-protocol edge cases (spec §3.4): start and writes while busy, done pulse, reset while busy.
+	$(HW) python3 tb/gru_block/run_protocol.py
 	@echo "verify-step4: PASS"
 
 # ---- Step 5: verification and evaluation (needs make setup-pdk for the synthesis library) ----

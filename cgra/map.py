@@ -8,7 +8,8 @@ every listed mapping must succeed and pass its testbench. cgra/attempts.yaml (`b
 `out: attempts`) lists configurations that were tried and are reported but not required to map
 (lower IIs, ADRES, ILP mappers, the unsplit gate) -> results/step3/attempts.{csv,md}.
 --check regenerates every job and compares with the committed CSV and DFGs, ignoring map time
-(make verify-step3); it writes nothing.
+(make verify-step3); it writes nothing. --only REGEX runs the matching jobs and writes nothing (with
+--check, it compares just those). A mapping whose Verilog or bitstream generation fails is a failure.
 For each job:
   1. the kernel's DFG: our C kernels go through CGRA-ME's C->DFG flow with the InstCombine-free
      pipeline (results/step0/cgrame_capabilities.md §2); `custom_ops` kernels (specialized
@@ -99,22 +100,30 @@ def make_dfg(name, spec, dest):
 MRRG_CLASSES = {'fu': 'alu', 'mem': 'mem', 'const': 'const', 'io': 'io'}
 
 
-def mrrg_totals(arch_args, ii, work):
-  """Node counts per class of the architecture's MRRG at this II (cached per arch and II)."""
+def mrrg_totals(arch_args, ii, work, cache_dir):
+  """Node counts per class of the architecture's MRRG at this II.
+
+  Cached per arch and II for one map.py run only (cache_dir is per run, so a rebuilt CGRA-ME or
+  architecture is never served stale counts). Parallel workers may compute the same entry; each
+  prints the MRRG into its own work directory and the cache file is replaced atomically.
+  """
   key = re.sub(r'\W+', '_', ' '.join(arch_args)) + f'_ii{ii}'
-  cache = WORK / 'mrrg' / f'{key}.json'
+  cache = cache_dir / f'{key}.json'
   if cache.is_file():
     return json.loads(cache.read_text())
-  cache.parent.mkdir(parents=True, exist_ok=True)
-  txt = cache.with_suffix('.dot')
-  dummy = work / 'graph.dot'
-  sh(['cgrame', *arch_args, '-i', str(ii), '--print-mrrg', str(txt), '-g', str(dummy),
+  cache_dir.mkdir(parents=True, exist_ok=True)
+  txt = work / 'mrrg.dot'
+  sh(['cgrame', *arch_args, '-i', str(ii), '--print-mrrg', str(txt), '-g', str(work / 'graph.dot'),
       '--exit-after-optimizing-dfg'], work, work / 'mrrg.log')
+  if not txt.is_file():
+    raise RuntimeError(f'--print-mrrg failed: {(work / "mrrg.log").read_text(errors="replace")[-300:]}')
   nodes = set(re.findall(r'"(\d+:[^"]+)"', txt.read_text()))
   totals = {'alu': 0, 'mem': 0, 'const': 0, 'io': 0, 'routing': 0}
   for n in nodes:
     totals[MRRG_CLASSES.get(n.rsplit('.', 1)[-1], 'routing')] += 1
-  cache.write_text(json.dumps(totals))
+  tmp = cache.with_name(f'{cache.name}.{os.getpid()}')
+  tmp.write_text(json.dumps(totals))
+  os.replace(tmp, cache)
   txt.unlink()
   return totals
 
@@ -182,7 +191,11 @@ def run_job(job, specs):
   tb = (work / 'testbench.v').read_text() if (work / 'testbench.v').is_file() else ''
   bits = re.search(r'TOTAL_NUM_BITS = (\d+)', tb)
   row['bitstream_bits'] = int(bits.group(1)) if bits else ''
-  totals, used = mrrg_totals(arch_args, ii, work), mapping_usage(work / 'mapping.dot')
+  if not (work / 'rtl' / 'cgrame.v').is_file():
+    row['status'] = 'mapped, but --gen-verilog failed'
+  elif not bits:
+    row['status'] = 'mapped, but --gen-testbench failed'
+  totals, used = mrrg_totals(arch_args, ii, work, Path(specs['_mrrg_cache'])), mapping_usage(work / 'mapping.dot')
   row['alu_util'] = round(used['alu'] / totals['alu'], 4) if totals['alu'] else ''
   row['mem_util'] = round(used['mem'] / totals['mem'], 4) if totals['mem'] else ''
   row['routing_util'] = round(used['routing'] / totals['routing'], 4) if totals['routing'] else ''
@@ -199,6 +212,16 @@ def run_job(job, specs):
     row['testbench'] = 'PASS' if res.get('pass') else 'FAIL'
     row['kernel_cycles'] = res.get('kernel_cycles', '')
   return row
+
+
+def run_jobs(jobs, specs, workers):
+  """run_job over jobs in parallel (also used by rtl/gen_rtl.py), with an MRRG cache private to this call."""
+  specs = dict(specs, _mrrg_cache=str(WORK / 'mrrg' / f'run{os.getpid()}'))
+  try:
+    with ProcessPoolExecutor(max_workers=max(1, workers)) as ex:
+      return list(ex.map(run_job, jobs, [specs] * len(jobs)))
+  finally:
+    shutil.rmtree(specs['_mrrg_cache'], ignore_errors=True)
 
 
 def load_specs(path):
@@ -220,11 +243,17 @@ def as_csv_rows(rows):
   return list(csv.DictReader(io.StringIO(buf.getvalue())))
 
 
-def check_against(rows, committed_csv):
-  """Differences between regenerated rows and the committed CSV, ignoring map_time_s."""
+def check_against(rows, committed_csv, partial=False):
+  """Differences between regenerated rows and the committed CSV, ignoring map_time_s.
+
+  partial (--only): compare only the committed rows of the regenerated jobs.
+  """
   old = list(csv.DictReader(open(committed_csv)))
   new = as_csv_rows(rows)
   key = lambda r: (r['kernel'], r['arch_opts'], r['mapper'], r['ii'])  # noqa: E731
+  if partial:
+    keys = {key(r) for r in new}
+    old = [r for r in old if key(r) in keys]
   diffs = []
   if [key(r) for r in old] != [key(r) for r in new]:
     diffs.append(f'job list differs: committed {[key(r) for r in old]} vs regenerated {[key(r) for r in new]}')
@@ -241,7 +270,8 @@ def check_against(rows, committed_csv):
 def main():
   ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   ap.add_argument('--jobs-file', default=str(REPO / 'cgra' / 'mappings.yaml'))
-  ap.add_argument('--only', default='', help='regex over kernel__arch__mapper__iiN; partial runs do not write results')
+  ap.add_argument('--only', default='', help='regex over kernel__arch__mapper__iiN; partial runs write no results '
+                  '(with --check: compare the selected jobs only)')
   ap.add_argument('--workers', type=int, default=os.cpu_count())
   ap.add_argument('--no-tb', action='store_true', help='skip the functional testbenches')
   ap.add_argument('--check', action='store_true',
@@ -263,24 +293,24 @@ def main():
     if args.check:
       if not committed.is_file() or committed.read_bytes() != dest.read_bytes():
         diffs.append(f'DFG {kname}: regenerated graph differs from results/step3/dfg/{kname}.dot')
-    else:
+    elif not args.only:
       shutil.copy(dest, committed)
-  with ProcessPoolExecutor(max_workers=max(1, args.workers)) as ex:
-    rows = list(ex.map(run_job, jobs, [specs] * len(jobs)))
+  rows = run_jobs(jobs, specs, args.workers)
   for r in rows:
     print(json.dumps(r), flush=True)
   ok = all(r['status'] == 'mapped' or r['status'].startswith('skipped') for r in rows) and \
       all(r['testbench'] in ('PASS', '-') for r in rows)
-  if args.only:
-    print(f'partial run (--only): results/step3/{out_name}.csv not written')
-    return 0 if ok or not require_success else 1
   if args.check:
-    diffs += check_against(rows, OUT / f'{out_name}.csv')
+    diffs += check_against(rows, OUT / f'{out_name}.csv', partial=bool(args.only))
     for d in diffs:
       print('DIFF', d)
     print(f'map.py --check: {len(rows)} jobs, {len(diffs)} differences from results/step3/{out_name}.csv'
+          + (' (selected jobs only)' if args.only else '')
           + ('' if ok or not require_success else '; some listed mappings failed'))
     return 0 if not diffs and (ok or not require_success) else 1
+  if args.only:
+    print(f'partial run (--only): results/step3/{out_name}.csv and the DFGs not written')
+    return 0 if ok or not require_success else 1
   with open(OUT / f'{out_name}.csv', 'w', newline='') as f:
     w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
     w.writeheader()

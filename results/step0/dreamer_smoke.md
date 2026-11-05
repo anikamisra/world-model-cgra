@@ -8,9 +8,9 @@ Command: `workload/run_dreamer.py --configs dmc_proprio debug --jax.platform cpu
 | --- | --- |
 | Platform | Linux x86_64 |
 | Exit code | 0 |
-| Wall time (s) | 57.0 |
-| Max logged step | 18516 |
-| Metric rows | 24 |
+| Wall time (s) | 65.9 |
+| Max logged step | 18600 |
+| Metric rows | 25 |
 | Episodes logged | 16 |
 
 | Check | Result |

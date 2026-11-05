@@ -11,7 +11,8 @@ Each line is one 16-bit two's-complement word as 4 hex digits ($readmemh format)
 
 Expected values come from the fixed-point golden model run as a closed loop (spec §3.2):
 real-data files ('imagine', 'observe') need the `_core` parameters for the host model;
-'directed' files carry their own x and need none.
+'directed' files carry their own x and need none. A vector whose accumulators leave the range
+the hardware computes exactly is refused (golden.fixed.check_hw_acc_range).
 
 Usage: python -m golden.npz2hex VECTOR.npz OUT_DIR [--params CORE.npz] [--blocks 0 1 ...]
 """
@@ -63,6 +64,7 @@ def expected(npz_path, core_params=None):
     if core_params is None:
       raise ValueError(f'{npz_path}: real-data vectors need --params (the _core parameters)')
     out = fixed.rollout_fx(data['h_in'][0], data['stoch'], data['action'], Wq, bq, core_params)
+  fixed.check_hw_acc_range(out['xq'], Wq, bq, str(npz_path))
   return dict(Wq=Wq, bq=bq, **out)
 
 

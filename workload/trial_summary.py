@@ -1,7 +1,7 @@
 """Summarize the short training trials that pick the compute dtype (Step 2).
 
 Usage (repo root): .venv/bin/python workload/trial_summary.py LABEL=LOGDIR [LABEL=LOGDIR ...]
-Each LOGDIR is a short `workload/train.sh LOGDIR 6000 DTYPE PLATFORM --run.log_every 30` run,
+Each LOGDIR is a short `workload/train.sh LOGDIR 20000 DTYPE PLATFORM --run.log_every 30` run,
 stopped after a few log lines. The first log line (before training starts) is excluded; the median of
 the remaining fps/policy (env steps/s) and fps/train (replayed steps/s) lines is reported.
 Writes results/step2/train_trial.{json,md}.

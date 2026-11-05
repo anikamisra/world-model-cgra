@@ -52,7 +52,7 @@
     {
       "mapper": "ClusteredMapper",
       "ii": 2,
-      "map_time_s": 0.8,
+      "map_time_s": 0.79,
       "mapped": true,
       "verilog": true,
       "testbench": true,
@@ -93,7 +93,7 @@
     {
       "mapper": "ILPMapper",
       "ii": 1,
-      "map_time_s": 51.47,
+      "map_time_s": 54.55,
       "mapped": true,
       "verilog": true,
       "testbench": true,
@@ -128,7 +128,7 @@
     {
       "mapper": "ILPMapper",
       "ii": 2,
-      "map_time_s": 25.89,
+      "map_time_s": 27.84,
       "mapped": true,
       "verilog": true,
       "testbench": true,

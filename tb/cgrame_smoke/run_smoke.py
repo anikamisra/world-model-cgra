@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 from concurrent.futures import ProcessPoolExecutor
 import sys
@@ -117,11 +118,16 @@ def one_run(job):
       except Exception as e:  # build or run failure
         row[name] = {'pass': False, 'error': str(e)[:300]}
     else:  # separate process so a hung event-driven simulation can be stopped
+      # Own session, so a timeout kills the whole group: vvp is a grandchild that would outlive
+      # its parent and keep the work directory busy.
+      proc = subprocess.Popen([sys.executable, __file__, '--sim-one', json.dumps(args)],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
       try:
-        proc = subprocess.run([sys.executable, __file__, '--sim-one', json.dumps(args)],
-                              timeout=ICARUS_LIMIT_S, capture_output=True, text=True)
-        row[name] = json.loads(proc.stdout.strip().splitlines()[-1])
+        stdout, _ = proc.communicate(timeout=ICARUS_LIMIT_S)
+        row[name] = json.loads(stdout.strip().splitlines()[-1])
       except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
         row[name] = {'pass': False, 'error': f'timed out after {ICARUS_LIMIT_S} s'}
       except Exception as e:
         row[name] = {'pass': False, 'error': str(e)[:300]}

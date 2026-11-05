@@ -1,0 +1,78 @@
+{
+ "pass": true,
+ "vector": "vectors/size1m/directed/0_random_walk.npz",
+ "rows": [
+  {
+   "arch": "gru4",
+   "pass": true,
+   "checks": {
+    "busy high during a step": true,
+    "done is a one-cycle pulse, busy low after": true,
+    "step 0 takes the regression cycle count (no restart)": true,
+    "step 0 bit-exact despite writes and start while busy": true,
+    "W[0] write while busy ignored": true,
+    "step 1 bit-exact": true,
+    "reset while busy returns to idle": true,
+    "h untouched by the interrupted step": true,
+    "restart after reset reloads the configuration (same cycles)": true,
+    "step 2 bit-exact after the restart": true,
+    "out-of-map reads return 0": true,
+    "out-of-map writes do not alias into the map": true
+   },
+   "cycles": [
+    19413,
+    19413,
+    19413
+   ],
+   "failures": []
+  },
+  {
+   "arch": "hycube4",
+   "pass": true,
+   "checks": {
+    "busy high during a step": true,
+    "done is a one-cycle pulse, busy low after": true,
+    "step 0 takes the regression cycle count (no restart)": true,
+    "step 0 bit-exact despite writes and start while busy": true,
+    "W[0] write while busy ignored": true,
+    "step 1 bit-exact": true,
+    "reset while busy returns to idle": true,
+    "h untouched by the interrupted step": true,
+    "restart after reset reloads the configuration (same cycles)": true,
+    "step 2 bit-exact after the restart": true,
+    "out-of-map reads return 0": true,
+    "out-of-map writes do not alias into the map": true
+   },
+   "cycles": [
+    48235,
+    48235,
+    48235
+   ],
+   "failures": []
+  },
+  {
+   "arch": "hycube8",
+   "pass": true,
+   "checks": {
+    "busy high during a step": true,
+    "done is a one-cycle pulse, busy low after": true,
+    "step 0 takes the regression cycle count (no restart)": true,
+    "step 0 bit-exact despite writes and start while busy": true,
+    "W[0] write while busy ignored": true,
+    "step 1 bit-exact": true,
+    "reset while busy returns to idle": true,
+    "h untouched by the interrupted step": true,
+    "restart after reset reloads the configuration (same cycles)": true,
+    "step 2 bit-exact after the restart": true,
+    "out-of-map reads return 0": true,
+    "out-of-map writes do not alias into the map": true
+   },
+   "cycles": [
+    65791,
+    65791,
+    65791
+   ],
+   "failures": []
+  }
+ ]
+}

@@ -2,6 +2,6 @@
   "verify-step3": {
     "exit_code": 0,
     "platform": "Linux x86_64",
-    "wall_s": 580.0
+    "wall_s": 602.8
   }
 }

@@ -68,7 +68,7 @@ fast() {
     [ "$s" = 4 ] && extra=(GEN_RTL_CHECK_ARGS=--reuse-work)
     local t0 rc=0
     t0=$(date +%s)
-    run make --no-print-directory verify-step$s "${extra[@]}" || rc=$?
+    run make --no-print-directory verify-step$s ${extra[@]+"${extra[@]}"} || rc=$?  # empty-array safe on bash 3.2
     [ "$dry" = 1 ] || printf 'verify-step%s\t%s\t%s\n' "$s" "$rc" "$(( $(date +%s) - t0 ))" >> "$log"
     [ "$rc" = 0 ] || { failed=1; echo "reproduce: verify-step$s FAILED (exit $rc)" >&2; break; }
   done

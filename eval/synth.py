@@ -153,7 +153,9 @@ def main():
     for t, v in res[a]['array']['module_types'].items():
       md.append(f"| {a} | `{t}` | {v['instances']} | {v['area_um2'] if v['area_um2'] is not None else '-'} | "
                 f"{v['delay_ps'] if v['delay_ps'] is not None else '-'} |")
-  md.append('')
+  md += ['', '`-`: CGRA-ME\'s context counter is a parameterized module, which Yosys specializes per parameter set; '
+         '`keep_hierarchy` names the unspecialized module only, so the counters are flattened into `cgra_U0`. Their '
+         'area is in the array total but not listed per type.', '']
   (OUT / 'synth.md').write_text('\n'.join(md))
   print('\n'.join(md))
   return 0

@@ -98,12 +98,13 @@ def make_step(qx=False, w_frac=None, qpre=False, qgate=False, pwl_seg_log2=None)
 
 def rollout(d, core, step):
   h = Q(d['h_in'][0], P.H_FRAC)
-  errs = []
+  errs, hs = [], []
   for t in range(len(d['x'])):
     x = host.host_f32(h.reshape(1, -1).astype(np.float32), d['stoch'][t][None], d['action'][t][None], core)[0]
     h = np.stack([step(x[k], h[k], d['W'][k], d['b'][k]) for k in range(P.BLOCKS)])
     errs.append(float(np.abs(h - d['h_out'][t]).max()))
-  return errs, h
+    hs.append(h)
+  return errs, np.stack(hs)
 
 
 RUNGS = [
@@ -128,15 +129,14 @@ def main():
   rows = []
   for key, label, kw in RUNGS:
     step = make_step(**kw)
-    per, finals = [], []
+    per = []
     for d in data:
-      errs, h_last = rollout(d, core, step)
+      errs, hs = rollout(d, core, step)
       per.append(max(errs))
-      finals.append(h_last)
       if key == 'F5':  # anchor: the float64 formulation equals the integer golden model
         Wq, bq = quantized_params(d)
-        ref = fixed.rollout_fx(d['h_in'][0], d['stoch'], d['action'], Wq, bq, core)['h'][-1]
-        assert np.array_equal(fixed.quantize(h_last, P.H_FRAC, 16), ref), 'F5 != golden.fixed.rollout_fx'
+        ref = fixed.rollout_fx(d['h_in'][0], d['stoch'], d['action'], Wq, bq, core)['h']
+        assert np.array_equal(fixed.quantize(hs, P.H_FRAC, 16), ref), 'F5 != golden.fixed.rollout_fx (some step)'
     per = np.asarray(per)
     rows.append(dict(rung=key, label=label, max=float(per.max()), p90=float(np.percentile(per, 90)),
                      median=float(np.median(per)), over_2m6=int((per > 2 ** -6).sum()),

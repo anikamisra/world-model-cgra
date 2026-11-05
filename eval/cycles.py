@@ -15,7 +15,10 @@ Per array, one block step:
                       release to the drain marker, minus II), and the controller's per-run overhead (that
                       II, the tail, and one cycle with the array stopped: the next run's first cycle,
                       load or release, follows it); `residual` is what these leave unexplained.
-Full step = 8 block steps on one array (spec §3.4); rollout = 15 steps.
+Full step = 8 block runs, reported as 8 x the block measurement (spec §3.4: one array instance per
+block, its W_k resident), i.e. the array-cycles of one step; the 8 instances can run in parallel.
+One instance running all 8 blocks in turn would also reload W, b and h per block (12,544 host words),
+which is not counted. Rollout = 15 steps.
 """
 import csv
 import json
@@ -67,7 +70,9 @@ def main():
         'Machine-written by `eval/cycles.py` from `results/step5/regression.json` (RTL, every regression step), '
         '`results/step3/analytical.json` (model), `results/step3/mapping.csv` and `rtl/generated/<arch>/manifest.json`. '
         f'With host = start to done + 2B = {2 * P.B} words of host transfer (x in, h out) at 1 word per cycle. '
-        'Full step = 8 blocks on one array; rollout = 15 steps.', '',
+        'Full step = 8 block runs, reported as 8 x the block step (spec §3.4: one array instance per block, '
+        'W_k resident), i.e. array-cycles; one instance running all 8 blocks in turn would also reload W, b and h, '
+        f'{3 * P.B * P.B + 4 * P.B:,} words per block, which is not counted. Rollout = 15 steps.', '',
         '| Array | RTL: start to done | RTL: with host | Model: kernel + config | RTL - model | RTL / model | Full step (RTL, with host) | 15-step rollout (RTL, with host) |',
         '| --- | --- | --- | --- | --- | --- | --- | --- |']
   for r in rows:

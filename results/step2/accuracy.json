@@ -688,15 +688,15 @@
       "source": "directed",
       "T": 1,
       "pre_repro": 0.0,
-      "h_out_repro": 4.930380657631324e-32,
+      "h_out_repro": 0.0,
       "one_step_max": 0.000518798828125
     },
     {
       "file": "vectors/size1m/directed/0_random_walk.npz",
       "source": "directed",
       "T": 15,
-      "pre_repro": 9.5367431640625e-07,
-      "h_out_repro": 1.6391277313232422e-07,
+      "pre_repro": 0.0,
+      "h_out_repro": 0.0,
       "one_step_max": 0.0006796419620513916,
       "rollout_max": 0.0006796419620513916,
       "rollout_final": 0.0006150603294372559
@@ -730,7 +730,7 @@
       "source": "directed",
       "T": 1,
       "pre_repro": 0.0,
-      "h_out_repro": 8.940696716308594e-08,
+      "h_out_repro": 0.0,
       "one_step_max": 0.0006838738918304443
     },
     {
@@ -738,16 +738,16 @@
       "source": "directed",
       "T": 1,
       "pre_repro": 0.0,
-      "h_out_repro": 1.1920928955078125e-07,
+      "h_out_repro": 0.0,
       "one_step_max": 0.0005893111228942871
     },
     {
       "file": "vectors/size1m/directed/0_zero_h.npz",
       "source": "directed",
       "T": 1,
-      "pre_repro": 4.76837158203125e-07,
-      "h_out_repro": 1.1920928955078125e-07,
-      "one_step_max": 0.00037473440170288086
+      "pre_repro": 0.0,
+      "h_out_repro": 0.0,
+      "one_step_max": 0.00037467479705810547
     }
   ]
 }

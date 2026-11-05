@@ -71,3 +71,105 @@ def runs(schedule):
     args = dict(ARGS[base(k)][n]) if base(k) in ARGS else {}
     out.append(dict(kernel=k, args=args, drain=drain(k, args)))
   return out
+
+
+# ---------------------------------------------------------------- drain tails (rtl/gen_rtl.py)
+
+def _span(lo, n):
+  return set(range(lo, lo + n))
+
+
+def _sums(g):
+  """Running sums S_g[0 .. B + D) of gate g, the MAC kernels' output (bytes)."""
+  return _span(P.CGRA_SUM + P.CGRA_SUM_STRIDE * g, 4 * (B + D))
+
+
+def _gate_out(base_addr):
+  """A gate kernel's B outputs from base_addr, and its dummy iteration's store just before them."""
+  return _span(base_addr, 2 * B), _span(base_addr - 2, 2)
+
+
+def footprint(kernel, args):
+  """(reads, writes, junk writes) of one run, as byte sets, real iterations only.
+
+  Reads are what the run's real outputs depend on; writes its real outputs; junk writes the dummy
+  iteration's store (gate kernels, one word before the outputs). The drain tail is added by
+  check_drain_tails.
+  """
+  k = base(kernel)
+  tables = _span(P.CGRA_TBASE, P.CGRA_TBASE_BYTES) | _span(P.CGRA_TSLOPE, P.CGRA_TSLOPE_BYTES)
+  bias = lambda g: _span(P.CGRA_BIAS + 2 * B * g, 2 * B)  # noqa: E731
+  slot_out = lambda s: _span(slot(s), 2 * B)  # noqa: E731
+  h = _span(P.CGRA_H, 2 * B)
+  if k in ('gru_mac', 'gru_mac1'):
+    gates = range(3) if k == 'gru_mac' else [(args['s_base'] - P.CGRA_SUM) // P.CGRA_SUM_STRIDE]
+    return (_span(P.CGRA_X, 2 * B) | _span(P.CGRA_W, P.CGRA_W_BYTES),
+            set().union(*(_sums(g) for g in gates)), set())
+  if k == 'gru_pre':
+    g = (args['s_base'] - P.CGRA_SUM) // P.CGRA_SUM_STRIDE
+    out, junk = _gate_out(args['o_base'] + 2)
+    return _sums(g) | bias(g), out, junk
+  if k == 'gru_act':
+    out, junk = _gate_out(args['o_base'] + 2)
+    return _span(args['i_base'] + 2, 2 * B) | tables, out, junk
+  if k == 'gru_rc':
+    out, junk = _gate_out(slot(5))
+    return slot_out(3) | slot_out(1), out, junk
+  if k == 'gru_blend':
+    out, junk = _gate_out(P.CGRA_H)
+    return h | slot_out(4) | slot_out(6), out, junk
+  if k == 'gru_gate_r':
+    out, junk = _gate_out(P.CGRA_RC)
+    return _sums(0) | _sums(1) | bias(0) | bias(1) | tables, out, junk
+  if k == 'gru_gate_h':
+    out, junk = _gate_out(P.CGRA_H)
+    return _sums(2) | bias(2) | _span(P.CGRA_RC, 2 * B) | h | tables, out, junk
+  if k == 'gru_gate':
+    out, junk = _gate_out(P.CGRA_H)
+    return set().union(*(_sums(g) | bias(g) for g in range(3))) | h | tables, out, junk
+  raise ValueError(f'no footprint for {kernel}')
+
+
+def drain_tail(kernel, drain_addr, ii, tail):
+  """Bytes the stores after the drain marker can reach while the array runs `tail` more cycles.
+
+  At most one store per store op every II cycles: floor((tail + 1) / II) + 1 stores counting the
+  marker (one cycle of margin for the stop). Gate kernels store one word per iteration; the MAC
+  kernels move to the next running sum every B iterations (gru_mac: in all three gates).
+  """
+  n = (tail + 1) // ii + 1
+  k = base(kernel)
+  if k in ('gru_mac', 'gru_mac1'):
+    span = 4 * (-(-n // B) + 1)
+    gates = range(3) if k == 'gru_mac' else [None]
+    return set().union(*(_span(drain_addr - (2 - g) * P.CGRA_SUM_STRIDE if g is not None else drain_addr, span)
+                         for g in gates))
+  return _span(drain_addr, 2 * n)
+
+
+def check_drain_tails(runs_, ii, tail_cycles, steps=2):
+  """Check that no run reads a byte a dummy iteration or a drain tail wrote, unless rewritten first.
+
+  runs_: schedule.runs(); ii: kernel -> II; tail_cycles: II -> cycles after the drain marker. Walks
+  `steps` consecutive block steps (the host rewrites x before each and reads h after each, so h must
+  be clean then). Returns the bytes junk writes leave outside their own run's region (a report);
+  raises ValueError on a conflict.
+  """
+  junk = set()
+  stray = set()
+  x = _span(P.CGRA_X, 2 * B)
+  for step in range(steps):
+    junk -= x  # the host writes x before start
+    for i, r in enumerate(runs_):
+      reads, writes, dummy = footprint(r['kernel'], r['args'])
+      tail = drain_tail(r['kernel'], r['drain'], ii[r['kernel']], tail_cycles(ii[r['kernel']]))
+      bad = reads & junk
+      if bad:
+        raise ValueError(f"step {step} run {i} ({r['kernel']}) reads bytes {min(bad)}..{max(bad)} that a dummy "
+                         'iteration or drain tail of an earlier run wrote (cgra/schedule.py check_drain_tails)')
+      junk = (junk - writes) | dummy | tail
+      stray |= (dummy | tail) - writes
+    bad = junk & _span(P.CGRA_H, 2 * B)
+    if bad:
+      raise ValueError(f'step {step}: h bytes {min(bad)}..{max(bad)} hold drain-tail data when the host reads h')
+  return stray

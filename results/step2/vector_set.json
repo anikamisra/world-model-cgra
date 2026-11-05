@@ -1,0 +1,21 @@
+{
+ "sets": {
+  "imagine": {
+   "files": 20,
+   "steps": 300
+  },
+  "observe": {
+   "files": 10,
+   "steps": 10
+  },
+  "directed": {
+   "files": 8,
+   "steps": 22
+  }
+ },
+ "vector_bytes": 16001124,
+ "budget_bytes": 25000000,
+ "real_checkpoints": [
+  "257f228bf4f045f288313cc0b0a5ef9a714c84f1f398f83ee34cf1888a64f8e3"
+ ]
+}

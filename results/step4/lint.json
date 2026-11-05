@@ -1,0 +1,55 @@
+{
+ "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+ "waivers": "rtl/lint.vlt",
+ "clean": true,
+ "rows": [
+  {
+   "arch": "gru4",
+   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/gru4/gru_cgra_cfg_pkg.sv rtl/generated/gru4/cgrame.v rtl/generated/gru4/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_cfg_rom.sv rtl/gru_block.sv",
+   "warnings": 0,
+   "remaining": {},
+   "waived": {
+    "DECLFILENAME rtl/generated/gru4/cgrame.v": 1,
+    "GENUNNAMED rtl/generated/gru4/cgrame.v": 4,
+    "UNOPTFLAT rtl/generated/gru4/cgrame.v": 6,
+    "UNUSEDPARAM rtl/generated/gru4/cgrame.v": 23,
+    "UNUSEDSIGNAL rtl/generated/gru4/cgrame.v": 28,
+    "WIDTHEXPAND rtl/generated/gru4/cgrame.v": 2,
+    "WIDTHTRUNC rtl/generated/gru4/cgrame.v": 3
+   },
+   "clean": true
+  },
+  {
+   "arch": "hycube4",
+   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/hycube4/gru_cgra_cfg_pkg.sv rtl/generated/hycube4/cgrame.v rtl/generated/hycube4/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_cfg_rom.sv rtl/gru_block.sv",
+   "warnings": 0,
+   "remaining": {},
+   "waived": {
+    "DECLFILENAME rtl/generated/hycube4/cgrame.v": 1,
+    "GENUNNAMED rtl/generated/hycube4/cgrame.v": 2,
+    "UNOPTFLAT rtl/generated/hycube4/cgrame.v": 2,
+    "UNUSEDPARAM rtl/generated/hycube4/cgrame.v": 18,
+    "UNUSEDSIGNAL rtl/generated/hycube4/cgrame.v": 25,
+    "WIDTHEXPAND rtl/generated/hycube4/cgrame.v": 4,
+    "WIDTHTRUNC rtl/generated/hycube4/cgrame.v": 2
+   },
+   "clean": true
+  },
+  {
+   "arch": "hycube8",
+   "command": "verilator --lint-only -Wall --top-module gru_block rtl/lint.vlt rtl/gru_params_pkg.sv rtl/generated/hycube8/gru_cgra_cfg_pkg.sv rtl/generated/hycube8/cgrame.v rtl/generated/hycube8/gru_array.sv rtl/gru_scratchpad.sv rtl/gru_cfg_rom.sv rtl/gru_block.sv",
+   "warnings": 0,
+   "remaining": {},
+   "waived": {
+    "DECLFILENAME rtl/generated/hycube8/cgrame.v": 1,
+    "GENUNNAMED rtl/generated/hycube8/cgrame.v": 2,
+    "UNOPTFLAT rtl/generated/hycube8/cgrame.v": 2,
+    "UNUSEDPARAM rtl/generated/hycube8/cgrame.v": 18,
+    "UNUSEDSIGNAL rtl/generated/hycube8/cgrame.v": 21,
+    "WIDTHEXPAND rtl/generated/hycube8/cgrame.v": 1,
+    "WIDTHTRUNC rtl/generated/hycube8/cgrame.v": 3
+   },
+   "clean": true
+  }
+ ]
+}

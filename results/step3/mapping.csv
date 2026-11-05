@@ -1,0 +1,25 @@
+kernel,arch,arch_opts,mapper,ii,status,ops,consts,mem_ops,alu_util,mem_util,routing_util,bitstream_bits,map_time_s,testbench,kernel_cycles
+gru_mac1,hycube4,hycube rows=4 cols=4,ClusteredMapper,1,mapped,16,8,3,0.8125,0.75,0.3084,1097,1.1,PASS,4169
+gru_pre,hycube4,hycube rows=4 cols=4,ClusteredMapper,2,mapped,26,14,4,0.6875,0.5,0.2267,2194,3.3,PASS,146
+gru_act,hycube4,hycube rows=4 cols=4,ClusteredMapper,5,mapped,38,20,4,0.425,0.2,0.1516,5484,13.7,PASS,346
+gru_rc,hycube4,hycube rows=4 cols=4,ClusteredMapper,2,mapped,33,25,3,0.9375,0.375,0.2963,2194,8.4,PASS,157
+gru_blend,hycube4,hycube rows=4 cols=4,ClusteredMapper,3,mapped,36,25,4,0.6667,0.3333,0.2177,3291,6.9,PASS,221
+gru_mac1,hycube8,hycube rows=8 cols=8,ClusteredMapper,1,mapped,16,8,3,0.2031,0.375,0.0765,4289,2.4,PASS,4169
+gru_pre,hycube8,hycube rows=8 cols=8,ClusteredMapper,1,mapped,26,14,4,0.3438,0.5,0.1488,4289,7.7,PASS,83
+gru_act,hycube8,hycube rows=8 cols=8,ClusteredMapper,2,mapped,38,20,4,0.2656,0.25,0.1435,8578,43.9,PASS,157
+gru_rc,hycube8,hycube rows=8 cols=8,ClusteredMapper,1,mapped,33,25,3,0.4688,0.375,0.201,4289,19.9,PASS,94
+gru_blend,hycube8,hycube rows=8 cols=8,ClusteredMapper,2,mapped,36,25,4,0.25,0.25,0.1033,8578,28.5,PASS,158
+gru_mac,hycube8,hycube rows=8 cols=8,ClusteredMapper,2,mapped,29,15,7,0.1719,0.4375,0.0708,8578,9.4,PASS,8329
+gru_mac,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ClusteredMapper,2,mapped,29,15,7,0.4583,0.4375,0.2266,2330,38.8,PASS,8329
+gru_gate_r_x,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ClusteredMapper,3,mapped,30,18,7,0.3194,0.2917,0.1244,3495,5.3,PASS,202
+gru_gate_h_x,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ClusteredMapper,2,mapped,28,17,6,0.4583,0.375,0.2236,2330,538.1,PASS,142
+gemv,hycube4,hycube rows=4 cols=4,ClusteredMapper,1,mapped,13,7,2,0.6875,0.5,0.1891,1097,0.1,-,
+fir,hycube4,hycube rows=4 cols=4,ClusteredMapper,2,mapped,19,13,4,0.4688,0.5,0.1362,2194,1.0,-,
+atax,hycube4,hycube rows=4 cols=4,ClusteredMapper,1,mapped,9,3,3,0.375,0.75,0.1571,1097,1.2,-,
+gemv,hycube8,hycube rows=8 cols=8,ClusteredMapper,1,mapped,13,7,2,0.1719,0.25,0.0591,4289,0.8,-,
+fir,hycube8,hycube rows=8 cols=8,ClusteredMapper,1,mapped,19,13,4,0.2344,0.5,0.0783,4289,2.8,-,
+atax,hycube8,hycube rows=8 cols=8,ClusteredMapper,1,mapped,9,3,3,0.0938,0.375,0.0559,4289,1.5,-,
+gemv,adres4,adres rows=4 cols=4,ClusteredMapper,2,mapped,13,7,2,0.3438,0.25,0.1686,1730,141.7,-,
+gemv,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ClusteredMapper,1,mapped,13,7,2,0.4583,0.25,0.1925,1165,0.6,-,
+fir,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ClusteredMapper,1,mapped,19,13,4,0.625,0.5,0.2692,1165,298.0,-,
+atax,gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,ClusteredMapper,1,mapped,9,3,3,0.25,0.375,0.1574,1165,4.9,-,

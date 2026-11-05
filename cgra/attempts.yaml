@@ -1,0 +1,37 @@
+# Step 3 mapping attempts for cgra/map.py --jobs-file cgra/attempts.yaml -> results/step3/attempts.{csv,md}.
+# Configurations that were tried and are reported, but are not required to map: the next-lower II
+# of every listed ClusteredMapper mapping, the kernels that do not map unsplit, ADRES and the
+# homogeneous specialized array (the ILP mappers: cgra/attempts_ilp.yaml). Kernels, architectures and mapper options come from mappings.yaml.
+# Not part of make verify-step3 (failures run to their timeout); regenerate with
+#   scripts/hw.sh python3 cgra/map.py --jobs-file cgra/attempts.yaml
+base: cgra/mappings.yaml
+out: attempts
+title: CGRA-ME mapping attempts (Step 3)
+require_success: false
+timeout_s: 600
+
+jobs:
+  # Next-lower II of the listed mappings (II 1 rows: nothing lower)
+  - {kernel: gru_pre,   arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_act,   arch: hycube4, mapper: ClusteredMapper, ii: 4}
+  - {kernel: gru_rc,    arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_blend, arch: hycube4, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_act,   arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_blend, arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_mac,   arch: hycube8, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gru_mac,      arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
+  - {kernel: gru_gate_r_x, arch: gru4, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}
+  - {kernel: gru_gate_h_x, arch: gru4, mapper: ClusteredMapper, ii: 1, mapper_opts: {cluster: "false"}}
+  - {kernel: fir,  arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: gemv, arch: adres4,  mapper: ClusteredMapper, ii: 1}
+  # Unsplit kernels: the 3-accumulator MAC on the generic 4x4, the whole gate (generic and custom ops)
+  - {kernel: gru_mac,    arch: hycube4, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_gate,   arch: hycube8, mapper: ClusteredMapper, ii: 3}
+  - {kernel: gru_gate_x, arch: gru4,    mapper: ClusteredMapper, ii: 3, mapper_opts: {cluster: "false"}}
+  # ADRES (generic, CGRA-ME built-in): the micro-kernels and the other generic kernels
+  - {kernel: gru_mac1, arch: adres4, mapper: ClusteredMapper, ii: 2}
+  - {kernel: gru_pre,  arch: adres4, mapper: ClusteredMapper, ii: 3}
+  - {kernel: fir,      arch: adres4, mapper: ClusteredMapper, ii: 3}
+  - {kernel: atax,     arch: adres4, mapper: ClusteredMapper, ii: 3}
+  # Homogeneous specialized array (every PE has the MAC and activation units)
+  - {kernel: gru_mac, arch: gru4h, mapper: ClusteredMapper, ii: 2, mapper_opts: {cluster: "false"}}

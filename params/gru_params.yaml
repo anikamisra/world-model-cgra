@@ -1,0 +1,58 @@
+# Single source of truth for the GRU-block kernel (docs/RSSM_team_plan.md §3.1 and §3.4).
+# params/gen_params.py turns this into golden/params.py, rtl/gru_params_pkg.sv and cgra/kernels/gru_params.h;
+# `python params/gen_params.py --check` fails if those files are stale.
+
+preset: size1m
+deter: 512          # DreamerV3 rssm.deter for size1m
+blocks: 8           # rssm.blocks; one array instance runs one block
+B: 64               # block size = deter / blocks
+
+# Signed fixed-point formats: total bits and fractional bits (Qm.n with m + n + 1 = bits).
+formats:
+  h:    {bits: 16, frac: 15}   # state h_k, Q0.15
+  x:    {bits: 16, frac: 11}   # input x_k, Q4.11
+  w:    {bits: 16, frac: 13}   # weights W_k and bias b_k, Q2.13
+  acc:  {bits: 32, frac: 24}   # accumulator, Q7.24 (x*W has 11 + 13 = 24 fractional bits)
+  pre:  {bits: 16, frac: 11}   # gate pre-activations, Q4.11
+  act:  {bits: 16, frac: 15}   # r, c, u, Q0.15
+
+# Folded into the update-gate bias (float) before quantizing: u = sigmoid(g_u - 1).
+update_bias_offset: -1.0
+
+# Piecewise-linear tanh over [0, 8): `segments` segments of width 2^-seg_log2_inv.
+tanh:
+  segments: 128
+  seg_log2_inv: 4     # width 1/16
+
+# Host-visible word address map (16-bit words). Sizes are expressions in B; regions are
+# laid out contiguously in this order starting at address 0.
+address_map:
+  - {name: W,    words: "3*B*B"}   # row-major: address = i*3B + j
+  - {name: b,    words: "3*B"}     # update bias already includes the -1
+  - {name: x,    words: "B"}
+  - {name: h,    words: "B"}
+  - {name: tanh, words: "256"}     # 128 bases, then 128 slopes
+
+# CGRA-side byte addresses used by the Step 3 kernels (cgra/kernels/). The kernels read and write
+# memory through CGRA-ME memory ports with byte addresses; 16-bit values sit at base + 2*index and
+# 32-bit values at base + 4*index. Regions are padded: the kernels' leading dummy iteration
+# touches index -1 and the array may run a few drain iterations past the end (CGRA-ME has no
+# hardware trip count), so every region keeps pad bytes before and after its data.
+# Step 4 maps the host word address map above onto these regions.
+cgra_memory:
+  - {name: W,     base: 0x10000, bytes: "2*3*B*B"}   # W[i][j] at 2*(i*3B + j)
+  - {name: BIAS,  base: 0x18000, bytes: "2*3*B"}     # b (update bias includes the -1)
+  - {name: X,     base: 0x18400, bytes: "2*B"}
+  - {name: H,     base: 0x18800, bytes: "2*B"}
+  - {name: TBASE, base: 0x18C00, bytes: "2*128"}     # tanh bases
+  - {name: TSLOPE, base: 0x18E00, bytes: "2*128"}    # tanh slopes
+  - {name: SUM,   base: 0x19000, bytes: "3*0x200"}   # running sums S_g[j], 32-bit, gate g at +0x200*g
+  - {name: RC,    base: 0x19800, bytes: "2*B"}       # gate split: sat16(r * c_pre), Q4.11
+  # Micro-kernel split (generic arrays): 8 scratch slots of B 16-bit values, slot s at SCR + 0x100*s:
+  # 0 pre_r, 1 pre_c, 2 pre_u, 3 tanh(pre_r / 2), 4 tanh(pre_u / 2), 5 rc, 6 c.
+  - {name: SCR,   base: 0x1A000, bytes: "8*0x100"}
+cgra_sum_stride: 0x200   # bytes between the running-sum arrays of the three gates (>= 4*(B+D+1) + pad)
+cgra_mac_dummy_blocks: 1 # D: leading dummy column blocks of the MAC kernels; they absorb the pipeline-fill
+                         # transient of CGRA-ME arrays (an iteration issued twice); docs/WRITEUP.md
+cgra_pad_bytes: 0x40     # minimum free bytes before and after every region
+cgra_scr_slot: 0x100     # bytes per micro-kernel scratch slot (>= 2*(B+1) + pad)

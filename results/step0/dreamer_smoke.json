@@ -1,0 +1,29 @@
+{
+  "command": "workload/run_dreamer.py --configs dmc_proprio debug --jax.platform cpu --jax.compute_dtype float32 --run.steps 20000",
+  "platform": "Linux x86_64",
+  "exit_code": 0,
+  "elapsed_s": 65.9,
+  "max_logged_step": 18600,
+  "metric_rows": 25,
+  "episodes_logged": 16,
+  "train_loss_keys": [
+    "train/loss/con",
+    "train/loss/dyn",
+    "train/loss/height",
+    "train/loss/orientations",
+    "train/loss/policy",
+    "train/loss/rep",
+    "train/loss/repval",
+    "train/loss/rew",
+    "train/loss/value",
+    "train/loss/velocity"
+  ],
+  "checks": {
+    "exit_code_0": true,
+    "under_600_s": true,
+    "checkpoint_saved": true,
+    "train_losses_logged": true,
+    "episode_scores_logged": true
+  },
+  "pass": true
+}

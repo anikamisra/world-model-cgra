@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Simulation / build outputs (regenerable; large outputs live in $WMCGRA_ARTIFACTS)
+sim_build/
+results.xml
+*.vcd
+*.fst
+# macOS
+.DS_Store
+# Gurobi writes a log into the working directory
+gurobi.log

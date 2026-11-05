@@ -1,0 +1,16 @@
+{
+  "act16_tanh": {
+    "inputs": 65536,
+    "mismatches": 0
+  },
+  "act16_sigmoid": {
+    "inputs": 65536,
+    "mismatches": 0
+  },
+  "rsat16": {
+    "inputs": 340000,
+    "shifts": "0..16",
+    "mismatches": 0
+  },
+  "pass": true
+}

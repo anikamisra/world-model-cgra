@@ -1,0 +1,130 @@
+diff --git a/cmake/FindGurobi.cmake b/cmake/FindGurobi.cmake
+index 2acaf8b..3965314 100644
+--- a/cmake/FindGurobi.cmake
++++ b/cmake/FindGurobi.cmake
+@@ -58,10 +58,13 @@ if (DEFINED GUROBI_HOME)
+         set(GUROBI_CXX_ABI "c++")
+     endif()
+ 
++    # world-model-cgra: recent Gurobi releases ship libgurobi_c++.a / libgurobi_g++8.5.a
++    # instead of libgurobi_g++5.2.a; accept any of them (CGRAME-ISSUES #2).
++    file(GLOB GUROBI_LIB_DIRS "${GUROBI_HOME}/*/lib/")
+     find_library(
+         GUROBI_CXXLIB
+-        NAMES libgurobi_${GUROBI_CXX_ABI}.a
+-        PATHS ${GUROBI_HOME}/*/lib/
++        NAMES libgurobi_${GUROBI_CXX_ABI}.a libgurobi_c++.a libgurobi_g++8.5.a
++        PATHS ${GUROBI_LIB_DIRS}
+         NO_DEFAULT_PATH
+     )
+ else()
+diff --git a/inc/CGRA/OpGraph.h b/inc/CGRA/OpGraph.h
+index 5ad776f..31b3814 100644
+--- a/inc/CGRA/OpGraph.h
++++ b/inc/CGRA/OpGraph.h
+@@ -75,7 +75,10 @@ enum class OpCode : signed char
+     ADD_FULL,
+     ADD_HALF,
+     ADD_QUART,
+-    SELECT
++    SELECT,
++    // world-model-cgra custom ops (cgra/ops/gen_ops.py): PWL tanh/sigmoid and round-shift-saturate.
++    ACT16,
++    RSAT16
+ };
+ 
+ using OperandTag = std::string;
+diff --git a/inc/CGRA/user-inc/UserArchs.h b/inc/CGRA/user-inc/UserArchs.h
+index 75b5061..d36a88e 100644
+--- a/inc/CGRA/user-inc/UserArchs.h
++++ b/inc/CGRA/user-inc/UserArchs.h
+@@ -123,6 +123,17 @@ class UserArchs
+                             }
+             }});
+ 
++            // world-model-cgra: GRU-specialized CGRA (cgra/archs/GruArch.cpp, copied in by setup_cgrame.sh).
++            registerGenerator("gru", ArchitectureGenerator{"world-model-cgra GRU-specialized CGRA", createGruArch, {
++                            {
++                            {"cols", "4"}, // Columns
++                            {"rows", "4"}, // Rows
++                            {"II", "1"}, // II of the arch
++                            {"mac_cols", "1"}, // columns of fused multiply-accumulate PEs (left)
++                            {"act_cols", "1"} // columns of act16/rsat16 PEs (right)
++                            }
++            }});
++
+             registerGenerator("elastic_RIKEN", ArchitectureGenerator{"Elastic RIKEN Architecture", createElasticRIKENArch, {
+                     {
+ 		      {"cols", "4"}, // Columns
+@@ -172,6 +183,7 @@ class UserArchs
+         // Add your function that create the CGRA in-memory architecture, following the prototype below
+         static std::unique_ptr<CGRA> createAdresArch(const ConfigStore& args);
+         static std::unique_ptr<CGRA> createHyCUBEArch(const ConfigStore& args);
++        static std::unique_ptr<CGRA> createGruArch(const ConfigStore& args);  // world-model-cgra
+         static std::unique_ptr<CGRA> createElasticRIKENArch(const ConfigStore& args);
+ };
+ 
+diff --git a/src/core/ILPMapper.cpp b/src/core/ILPMapper.cpp
+--- a/src/core/ILPMapper.cpp
++++ b/src/core/ILPMapper.cpp
+@@ -719,9 +719,10 @@
+     const auto& all_cgroups = constraint_set.getAllConstraintGroupsRegistered();
+     const auto filtered_cgroups = filter_collection(all_cgroups, [&](auto&& e) {
+         if (flags.getBool("enable_topological_order_mode")) {
+-            if (e == ConstraintGroup::MuxExclusivity) {
+-                return false;
+-            }
++            // world-model-cgra: keep MuxExclusivity here too. Without it a mapping can drive one
++            // multiplexer from several inputs, which the bitstream generator rejects ("Multiplexer
++            // must only have one input"); without the topological-ordering constraints (the other
++            // mode) a route can form a loop detached from its source and carry a stale value.
+         } else {
+             if (e == ConstraintGroup::TopologicalOrdering || e == ConstraintGroup::EdgeUsage) {
+                 return false;
+diff --git a/src/core/ModuleFuncUnit.cpp b/src/core/ModuleFuncUnit.cpp
+index c2d8598..3543909 100644
+--- a/src/core/ModuleFuncUnit.cpp
++++ b/src/core/ModuleFuncUnit.cpp
+@@ -29,10 +29,12 @@ const std::map<OpGraphOpCode, LLVMMode> FuncUnit::all_modes =
+     {OpCode::XOR,    {"op_xor",      "xor",         {"assign c = a ^ b;"},      "xor_sel"}},
+     {OpCode::SHL,    {"op_shl",      "shl",         {"assign c = a << b;"},     "shl_sel"}},
+     {OpCode::LSHR,   {"op_lshr",     "lshr",        {"assign c = a >> b;"},     "lshr_sel"}},
+-    {OpCode::ASHR,   {"op_ashr",     "ashr",        {"assign c = a >>> b;"},    "ashr_sel"}},
++    {OpCode::ASHR,   {"op_ashr",     "ashr",        {"assign c = $signed(a) >>> b;"}, "ashr_sel"}},
+     {OpCode::CONST,  {"op_const",    "const",       {"//const;"},               "const_sel"}},
+     {OpCode::LOAD,   {"op_load",     "load",        {"//load;"},                "load_sel"}},
+     {OpCode::STORE,  {"op_store",    "store",       {"//store;"},               "store_sel"}},
++    // world-model-cgra custom ops; wmcgra_ops.inc is copied in by scripts/setup_cgrame.sh.
++#include "wmcgra_ops.inc"
+     {OpCode::ICMP,   {"op_cmp",	     "cmp",	    {"assign c = a == b? 1: 0;"},"cmp_sel"}}
+ };
+ 
+diff --git a/src/core/OpGraph.cpp b/src/core/OpGraph.cpp
+index 609eb49..f5c46c7 100644
+--- a/src/core/OpGraph.cpp
++++ b/src/core/OpGraph.cpp
+@@ -78,6 +78,8 @@ const auto opcode_names = []{ // immediately invoked
+     {"add_half", OpCode::ADD_HALF},
+     {"add_quart", OpCode::ADD_QUART},
+     {"select", OpCode::SELECT},
++    {"act16", OpCode::ACT16},    // world-model-cgra custom ops
++    {"rsat16", OpCode::RSAT16},
+     {"int2fp", OpCode::INT2FP},
+     };
+     std::sort(result.begin(), result.end());
+diff --git a/src/core/OpGraphProcedures.cpp b/src/core/OpGraphProcedures.cpp
+index c0b34c0..51f1240 100644
+--- a/src/core/OpGraphProcedures.cpp
++++ b/src/core/OpGraphProcedures.cpp
+@@ -453,7 +453,10 @@ OpGraph propagateConstants(OpGraph og) {
+ }
+ 
+ OpGraph distributeConstants(OpGraph og) {
+-    for (const auto& op : og.opNodes()) {
++    // world-model-cgra: iterate over a copy. og.insert() below appends to og.opNodes(), and when
++    // that vector reallocates, iterating it directly reads freed memory (segfault on large DFGs).
++    const auto initial_op_nodes = og.opNodes();
++    for (const auto& op : initial_op_nodes) {
+         const auto& op_ref = og.getNodeRef(op);
+         if (op_ref.getOpCode() != OpGraphOpCode::CONST) { continue; }
+ 

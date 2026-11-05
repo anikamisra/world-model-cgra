@@ -1,0 +1,33 @@
+`verilator_config
+// Lint waivers for `verilator --lint-only -Wall` of rtl/gru_block.sv on each array (rtl/lint.py,
+// make verify-step4). This file waives only CGRA-ME's generated array Verilog,
+// rtl/generated/<arch>/cgrame.v (used unmodified). Our own files are lint-clean apart from three
+// inline waivers, each scoped to the lines it covers:
+//   rtl/gru_block.sv          UNUSEDSIGNAL on io_out and cfg_out: array outputs no mapping uses (the IO
+//                             pins are inputs in every mapping; cfg_out is the end of the scan chain);
+//   rtl/gru_params_pkg.sv,    UNUSEDPARAM: constants packages; each design imports only the
+//   gru_cgra_cfg_pkg.sv       parameters it needs.
+//
+// DECLFILENAME  CGRA-ME writes every module of the array into the one file cgrame.v.
+// GENUNNAMED    CGRA-ME's latency template (cgrame_caseStatement_*) uses unnamed generate blocks.
+// UNUSEDSIGNAL  CGRA-ME's module templates take CGRA_Clock, CGRA_Enable and CGRA_Reset even where
+//               they are unused (configuration cells run on Config_Clock), and its
+//               configuration-cell template declares a context_counter register and a loop
+//               variable it never uses. The custom ops' units (gru only, cgra/ops/gen_ops.py) take
+//               32-bit operands like every CGRA-ME FU but read only a[15:0] (act16) and the
+//               mode or shift in the low bits of b.
+// UNUSEDPARAM   every CGRA-ME template takes `contexts` and `size`; some use only one of them.
+// WIDTHEXPAND,  the initializer of that unused context_counter register: {size{1'b0}} assigned to
+// WIDTHTRUNC    [contexts-1:0] (waived only for that replicate; other width warnings still report).
+// UNOPTFLAT     neighbouring PEs' crossbars form structurally circular combinational paths
+//               (crossbar -> neighbour -> crossbar), as in every HyCUBE-style array. A mapping
+//               routes each value from a register or FU, so no loop is active; while a bitstream
+//               shifts in, the array is held in reset (and, in simulation, its configuration
+//               cells output 0: Step 3 testbench rule, spec §10).
+lint_off -rule DECLFILENAME -file "*rtl/generated/*/cgrame.v"
+lint_off -rule GENUNNAMED -file "*rtl/generated/*/cgrame.v"
+lint_off -rule UNUSEDSIGNAL -file "*rtl/generated/*/cgrame.v"
+lint_off -rule UNUSEDPARAM -file "*rtl/generated/*/cgrame.v"
+lint_off -rule WIDTHEXPAND -file "*rtl/generated/*/cgrame.v" -match "*Assign RHS's REPLICATE*"
+lint_off -rule WIDTHTRUNC -file "*rtl/generated/*/cgrame.v" -match "*Assign RHS's REPLICATE*"
+lint_off -rule UNOPTFLAT -file "*rtl/generated/*/cgrame.v"

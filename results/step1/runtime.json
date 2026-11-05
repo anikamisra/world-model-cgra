@@ -1,0 +1,7 @@
+{
+  "verify-step1": {
+    "exit_code": 0,
+    "platform": "Linux x86_64",
+    "wall_s": 4.9
+  }
+}

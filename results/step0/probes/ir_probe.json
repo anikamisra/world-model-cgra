@@ -1,0 +1,65 @@
+{
+  "clang": "Ubuntu clang version 14.0.6",
+  "O3": {
+    "sat16_branchfree": {
+      "icmp sgt": 1,
+      "icmp slt": 1,
+      "select": 2
+    },
+    "abs_branchfree": {
+      "llvm.abs": 1
+    },
+    "sat16_ternary": {
+      "icmp sgt": 1,
+      "icmp slt": 1,
+      "select": 2
+    },
+    "min_ternary": {
+      "icmp slt": 1,
+      "select": 1
+    }
+  },
+  "no_instcombine": {
+    "sat16_branchfree": {
+      "add": 2,
+      "and": 2,
+      "ashr": 2,
+      "sub": 2,
+      "xor": 1
+    },
+    "abs_branchfree": {
+      "ashr": 1,
+      "sub": 1,
+      "xor": 1
+    },
+    "sat16_ternary": {
+      "icmp sgt": 1,
+      "icmp slt": 1,
+      "select": 2
+    },
+    "min_ternary": {
+      "icmp slt": 1,
+      "select": 1
+    }
+  },
+  "no_instcombine_pipeline": "globalopt,function(sroa,mem2reg,early-cse,simplifycfg,loop-simplify,lcssa,loop-mssa(loop-rotate,licm),indvars,gvn,dce,adce,simplifycfg)",
+  "clamp_loop_dfg": {
+    "generated": true,
+    "opcodes": {
+      "add": 8,
+      "and": 2,
+      "ashr": 3,
+      "br": 1,
+      "const": 13,
+      "icmp": 1,
+      "input": 3,
+      "load": 1,
+      "mul": 3,
+      "phi": 1,
+      "store": 1,
+      "sub": 2,
+      "xor": 2
+    },
+    "unsupported_present": false
+  }
+}

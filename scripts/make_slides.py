@@ -175,14 +175,17 @@ DF_NODES = [
     ('W', 0, 164, 92, 44, 'W<sub>k</sub>', '64 × 192', None, None),
     ('h', 0, 338, 92, 44, 'h<sub>k</sub>', 'old state', None, None),
     ('b', 339, 0, 100, 34, 'b<sub>k</sub>', '', None, None),
-    ('mac', 128, 63, 150, 246, 'x<sub>k</sub> · W<sub>k</sub>', 'multiply-accumulate: each of the 192 sums needs all 64 inputs',
+    ('mac', 128, 63, 150, 246, 'x<sub>k</sub> · W<sub>k</sub>',
+     'running sums S<sub>r</sub>, S<sub>c</sub>, S<sub>u</sub>; S[j] − S[j−1] is output j\'s dot product, which needs all 64 inputs',
      'mac1 ×3', 'mac'),
-    ('pre', 314, 63, 150, 246, '+ b, round', 'g in Q4.11, for the r, c and u gates', 'pre ×3', 'gate_r, gate_h'),
-    ('sr', 496, 63, 146, 66, 'r = σ(g<sub>r</sub>)', '', 'act, rc', 'gate_r'),
-    ('su', 496, 243, 146, 66, 'u = σ(g<sub>u</sub> − 1)', '', 'act, blend', 'gate_h'),
-    ('rc', 676, 153, 130, 66, 'r ⊙ g<sub>c</sub>', '', 'rc', 'gate_r'),
-    ('th', 840, 153, 130, 66, 'c = tanh(·)', '', 'act', 'gate_h'),
-    ('bl', 1004, 243, 132, 150, 'h′ = h + u ⊙ (c − h)', 'one multiply', 'blend', 'gate_h'),
+    ('pre', 314, 63, 150, 246, '+ b, round',
+     'pre<sub>g</sub> = (S<sub>g</sub>[j] − S<sub>g</sub>[j−1] + b<sub>g</sub>·2<sup>11</sup>) / 2<sup>13</sup>: g in Q4.11, for g = r, c, u',
+     'pre ×3', 'gate_r, gate_h'),
+    ('sr', 496, 63, 146, 66, 'r = σ(pre<sub>r</sub>)', '', 'act, rc', 'gate_r'),
+    ('su', 496, 243, 146, 66, 'u = σ(pre<sub>u</sub>)', '', 'act, blend', 'gate_h'),
+    ('rc', 676, 153, 130, 66, 'rc = r·pre<sub>c</sub>', '', 'rc', 'gate_r'),
+    ('th', 840, 153, 130, 66, 'c = tanh(rc)', '', 'act', 'gate_h'),
+    ('bl', 1004, 243, 132, 150, 'h′ = h + u·(c − h)', 'one multiply, rounded and saturated', 'blend', 'gate_h'),
 ]
 DF_EDGES = [
     [(92, 96), (128, 96)], [(92, 186), (128, 186)],
@@ -192,8 +195,10 @@ DF_EDGES = [
     [(642, 276), (1004, 276)], [(92, 360), (1004, 360)], [(1070, 393), (1070, 412), (46, 412), (46, 382)],
 ]
 DF_LABELS = [
-    ('g<sub>r</sub>', 480, 92), ('g<sub>c</sub>', 570, 182), ('g<sub>u</sub>', 480, 272), ('r', 692, 92), ('c', 1020, 182),
-    ('u', 823, 272), ('h<sub>k</sub>: the blend also reads the old state', 548, 356),
+    ('S<sub>r</sub>', 296, 92), ('S<sub>c</sub>', 296, 182), ('S<sub>u</sub>', 296, 272),
+    ('pre<sub>r</sub>', 480, 92), ('pre<sub>c</sub>', 570, 182), ('pre<sub>u</sub>', 480, 272),
+    ('r', 692, 92), ('rc', 823, 182), ('c', 1020, 182), ('u', 823, 272),
+    ('h<sub>k</sub>: the old state, read by the blend', 548, 356), ('h′', 1088, 404),
     ('next step: h′ stays in the scratchpad as h<sub>k</sub>; the host also reads it to build the next x<sub>k</sub>', 558, 408),
 ]
 
@@ -713,7 +718,7 @@ def slides(d):
   # the kernel's dataflow
   S.append(slide('Step 3 · Dataflow', 'Inside one block step: how the dependencies flow', f'''
 {dataflow_html()}
-<p class="caption2">Each g needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts. r must come before c; u does not depend on r or c; the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (names without the <code>gru_</code> prefix).</p>''',
+<p class="caption2 small">Names as in the C kernels and the next slides: S<sub>g</sub> are the running sums, pre<sub>g</sub> is the pre-activation g = x·W + b in Q4.11 (the update gate's −1 is folded into b<sub>u</sub>, so u = σ(pre<sub>u</sub>) is σ(g<sub>u</sub> − 1)), rc = r·pre<sub>c</sub> rounded by 2<sup>15</sup>, c = tanh(rc), h′ the new state. Every pre<sub>g</sub> needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts; r comes before c, u is independent of r and c, and the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (without the <code>gru_</code> prefix).</p>''',
                    ['docs/RSSM_team_plan.md §2', 'rtl/generated/<arch>/manifest.json']))
 
   # step 3: each kernel's placement as a flow, with what every op computes

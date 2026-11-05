@@ -30,6 +30,17 @@ def activation_errors():
           'sigmoid_max_err': float(s.max()), 'sigmoid_argmax_q411': int(x[s.argmax()])}
 
 
+def tanh_monotonicity():
+  """Where tanh_fx decreases between consecutive Q4.11 inputs (x >= 0; tanh_fx is odd)."""
+  x = np.arange(0, (1 << 15) - 1, dtype=np.int64)
+  y = fixed.tanh_fx(x)
+  drop = y[1:] < y[:-1]
+  idx = x[:-1][drop]
+  return {'dips_per_sign': int(drop.sum()), 'max_dip_lsb': int((y[:-1] - y[1:])[drop].max()) if drop.any() else 0,
+          'after_segments': [int(i >> P.TANH_SEG_SHIFT) for i in idx],
+          'at_segment_boundaries': bool(all(((i + 1) & P.TANH_OFF_MASK) == 0 for i in idx))}
+
+
 def synthetic_block(seed, n=64):
   """Synthetic inputs at realistic scales for one block (seed-deterministic).
 
@@ -71,10 +82,12 @@ def dreamer_equivalence(seed=0):
 
 def report():
   act = activation_errors()
+  mono = tanh_monotonicity()
   smoke = [one_step_error(s) for s in SMOKE_SEEDS]
   dream = dreamer_equivalence()
   result = {
       'activations': act,
+      'tanh_monotonicity': mono,
       'one_step_synthetic': smoke,
       'dreamer_core': dream,
       'limits': {'tanh': TANH_MAX_ERR, 'sigmoid': SIGMOID_MAX_ERR, 'one_step': ONE_STEP_MAX_ERR,
@@ -96,7 +109,12 @@ def report():
         f"{SIGMOID_MAX_ERR:g} | {'PASS' if act['sigmoid_max_err'] <= SIGMOID_MAX_ERR else 'FAIL'} |",
         f"| one-step h, fixed vs float, synthetic ({len(smoke)} seeds x 64 x B) | {worst:.4g} | "
         f"{ONE_STEP_MAX_ERR:.4g} (2^-9) | {'PASS' if worst <= ONE_STEP_MAX_ERR else 'FAIL'} |",
-        '', f"**Overall: {'PASS' if result['pass'] else 'FAIL'}**", '']
+        '', f"**Overall: {'PASS' if result['pass'] else 'FAIL'}**", '',
+        '## tanh_fx monotonicity (reported, not a pass criterion)', '',
+        f"tanh_fx decreases {mono['dips_per_sign']} times per sign between consecutive Q4.11 inputs, by at most "
+        f"{mono['max_dip_lsb']} LSB, after segments {', '.join(map(str, mono['after_segments']))}"
+        f"{' (all at segment boundaries)' if mono['at_segment_boundaries'] else ''}: there the rounded base and "
+        'slope put the end of a segment above the next base. sigmoid_fx inherits them.', '']
   (out / 'numerics.md').write_text('\n'.join(md))
   print('\n'.join(md))
   return result

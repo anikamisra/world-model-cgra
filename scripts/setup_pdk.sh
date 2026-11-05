@@ -3,6 +3,7 @@
 # the Nangate45 FreePDK45 Open Cell Library liberty, typical corner, as shipped by
 # OpenROAD-flow-scripts (pinned commit), checked against its SHA256. Needs network once.
 # In the container it is /artifacts/pdk/nangate45/NangateOpenCellLibrary_typical.lib.
+# --check: only verify that it is present (no download).
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 COMMIT=6c6fc7e21b2d0b5b88b1a52d0a5860ea4d88e9e5
@@ -13,6 +14,7 @@ DST="$WMCGRA_ARTIFACTS/pdk/nangate45"
 mkdir -p "$DST"
 check() { [ -f "$DST/$FILE" ] && echo "$SHA256  $DST/$FILE" | sha256sum -c --status; }
 if check; then echo "setup_pdk: $DST/$FILE present (SHA256 ok)"; exit 0; fi
+if [ "${1:-}" = --check ]; then echo "setup_pdk: $DST/$FILE missing or changed (run make setup-pdk)" >&2; exit 1; fi
 curl -sSfL -o "$DST/$FILE.part" "$URL"
 mv "$DST/$FILE.part" "$DST/$FILE"
 check || { echo "ERROR: $FILE SHA256 mismatch" >&2; exit 1; }

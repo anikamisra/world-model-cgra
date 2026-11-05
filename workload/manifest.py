@@ -13,6 +13,7 @@ import argparse
 import os
 import pathlib
 import pickle
+import json
 import re
 import sys
 
@@ -106,8 +107,35 @@ def check():
     errors.append(f'vector set is {vec_bytes} bytes, over the {BUDGET_BYTES}-byte budget')
   for e in errors:
     print('manifest:', e)
+  if not errors:
+    write_vector_set(vec_bytes)
   print(f"manifest check: {len(listed)} files, vector set {vec_bytes} bytes: {'FAIL' if errors else 'PASS'}")
   return 1 if errors else 0
+
+
+def write_vector_set(vec_bytes):
+  """results/step2/vector_set.{json,md}: files and steps per source, total bytes, source checkpoints."""
+  sets, ckpts = {}, set()
+  for source in ('imagine', 'observe', 'directed'):
+    fs = vectorlib.files(source)
+    steps = 0
+    for f in fs:
+      d = vectorlib.load(f)
+      steps += int(d['x'].shape[0])
+      if source != 'directed':
+        ckpts.add(str(d['checkpoint_sha256']))
+    sets[source] = dict(files=len(fs), steps=steps)
+  res = dict(sets=sets, vector_bytes=vec_bytes, budget_bytes=BUDGET_BYTES, real_checkpoints=sorted(ckpts))
+  out = REPO / 'results' / 'step2'
+  out.mkdir(parents=True, exist_ok=True)
+  (out / 'vector_set.json').write_text(json.dumps(res, indent=1) + '\n')
+  md = ['# Committed vector set (Step 2)', '',
+        f'Machine-written by `workload/manifest.py check` from `{rel(MANIFEST)}` and the vector files.', '',
+        '| Source | Files | Steps |', '| --- | --- | --- |']
+  md += [f"| {k} | {v['files']} | {v['steps']} |" for k, v in sets.items()]
+  md += ['', f'Vector set: {vec_bytes:,} bytes (budget {BUDGET_BYTES:,}). Checkpoints of the real (imagine, observe) '
+         f"files: {', '.join(c[:8] + '...' for c in sorted(ckpts))}.", '']
+  (out / 'vector_set.md').write_text('\n'.join(md))
 
 
 def main():

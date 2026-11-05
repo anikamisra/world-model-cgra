@@ -8,7 +8,7 @@ SHELL := bash
 PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 _verify-step5 submodules setup-python setup-hw setup-cgrame setup-pdk check-env test \
+.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 _verify-step5 _verify-step6 submodules setup-python setup-hw setup-cgrame setup-pdk check-env test \
         verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
         reproduce-fast reproduce-full
 
@@ -102,7 +102,7 @@ verify-step4:
 _verify-step4:
 	$(PY) params/gen_params.py --check
 	@# rtl/generated/ is what rtl/gen_rtl.py writes from the listed mappings (re-maps every scheduled kernel).
-	$(HW) python3 rtl/gen_rtl.py --check
+	$(HW) python3 rtl/gen_rtl.py --check $(GEN_RTL_CHECK_ARGS)
 	$(HW) python3 rtl/lint.py
 	@# Every scheduled kernel's Step 3 testbench on the shared array, with its re-packed bitstream.
 	$(HW) python3 rtl/check_shared_array.py
@@ -123,12 +123,22 @@ _verify-step5:
 	$(PY) eval/plots.py
 	@echo "verify-step5: PASS"
 
-# ---- later steps: implemented by their own PRs ----
+# ---- Step 6: write-up and one-command reproduction ----
+# Every result number in docs/WRITEUP.md cites a results/ file, and make reproduce-fast passes in a
+# fresh clone of this commit (scripts/verify_fresh_clone.sh; uses this checkout's setup artifacts).
 verify-step6:
-	@echo "$@: not implemented yet"; exit 1
+	$(TIMEIT) results/step6/runtime.json verify-step6 -- $(MAKE) --no-print-directory _verify-step6
 
+_verify-step6:
+	@# The fresh clone first: it writes results/step6/reproduce_fast.md, which the write-up cites.
+	scripts/verify_fresh_clone.sh
+	$(PY) scripts/check_writeup.py
+	@echo "verify-step6: PASS"
+
+# Setup check, then verify-step0 ... verify-step5 (committed inputs; no training, no network).
 reproduce-fast:
-	@echo "reproduce-fast: added in Step 6 (scripts/reproduce.sh --fast)"; exit 1
+	scripts/reproduce.sh --fast
 
+# Retrain and regenerate everything, then reproduce-fast (hours; asks first).
 reproduce-full:
-	@echo "reproduce-full: added in Step 6 (scripts/reproduce.sh --full)"; exit 1
+	scripts/reproduce.sh --full

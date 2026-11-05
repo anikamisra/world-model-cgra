@@ -1,0 +1,4 @@
+arch,arch_opts,contexts,chain_bits,runs,config_loads,rtl_start_to_done,rtl_with_host,model_kernel,model_config,model_total,rtl_minus_model,rtl_over_model,config_cycles,kernel_cycles_tb,run_overhead,residual,config_share,full_step_rtl_with_host,rollout_rtl_with_host
+gru4,gru rows=4 cols=4 mac_cols=1 act_cols=1,3,3494,3,3,19413,19541,8645,10482,19127,286,1.015,10482,8673,258,0,0.5399,156328,2344920
+hycube4,hycube rows=4 cols=4,5,5483,11,6,48235,48363,14170,32898,47068,1167,1.0248,32898,14361,976,0,0.682,386904,5803560
+hycube8,hycube rows=8 cols=8,2,8577,11,6,65791,65919,13260,51462,64722,1069,1.0165,51462,13479,850,0,0.7822,527352,7910280

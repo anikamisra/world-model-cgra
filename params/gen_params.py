@@ -115,9 +115,9 @@ def render_sv(consts):
            '/* verilator lint_off UNUSEDPARAM */', 'package gru_params_pkg;']
   for name, value, comment in consts:
     if isinstance(value, str):
-      lines.append(f'  localparam string {name} = "{value}";  // {comment}')
+      lines.append(f'  localparam {name} = "{value}";  // {comment} (untyped: Yosys has no string type)')
     elif isinstance(value, float):
-      lines.append(f'  localparam real {name} = {value!r};  // {comment}')
+      lines.append(f'  localparam {name} = {value!r};  // {comment} (untyped real: Yosys has no real type)')
     else:
       lines.append(f'  localparam int {name} = {value};  // {comment}')
   lines.append('endpackage')

@@ -1,4 +1,4 @@
-# Handoff: state of the project (updated 2026-11-03, Step 4)
+# Handoff: state of the project (updated 2026-11-04, Step 5)
 
 For a new Claude Code session. The project now runs on the UMich ARC Lighthouse server (moved from the Mac on 2026-11-02). The authoritative documents:
 - **The process:** `prompt.md` (outside the repo, next to it). The core rules are summarized below.
@@ -27,7 +27,8 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - Steps 0 and 1: merged into `Chris` (PRs #1, #2), re-verified on Lighthouse in the Step 2 PR.
 - Step 2: merged into `Chris` (PR #3).
 - Step 3: merged into `Chris` (PR #4); its review approved changes 11–14 (§10).
-- Step 4: done on branch `step-4-rtl`, PR into `Chris` (see the PR for review state and its open questions). The next step is Step 5 (verification and evaluation), once that PR is merged.
+- Step 4: merged into `Chris` (PR #5). Review: Step 5 updates the analytical model's configuration cost to the shared chain, synthesizes the array and controller with memories reported by size, and keeps `0_random_walk.npz` as the smoke vector.
+- Step 5: done on branch `step-5-eval`, PR into `Chris` (see the PR for review state). Nangate45 (pinned, `make setup-pdk`) approved; power is "not measured". The next step is Step 6 (write-up and one-command reproduction), once that PR is merged.
 
 ## Working on Lighthouse
 - **SLURM:** the user's commands are in `~/Documents/lighthouse_cmds.md` (account and partition `ramanvr`).

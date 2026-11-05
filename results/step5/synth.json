@@ -1,0 +1,176 @@
+{
+ "yosys": "Yosys 0.33 (git sha1 2584903a060)",
+ "liberty": "NangateOpenCellLibrary_typical.lib",
+ "liberty_sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+ "arrays": {
+  "gru4": {
+   "array": {
+    "area_um2": 186244.688,
+    "module_types": {
+     "cgrame_contextcounter": {
+      "instances": 32,
+      "area_um2": null,
+      "delay_ps": null
+     },
+     "contextcell_U1": {
+      "instances": 1,
+      "area_um2": 11.704,
+      "delay_ps": 4.07
+     },
+     "gru_peNESW_U6": {
+      "instances": 8,
+      "area_um2": 9179.926,
+      "delay_ps": 2437.34
+     },
+     "gru_peNESW_act_U7": {
+      "instances": 4,
+      "area_um2": 12060.706,
+      "delay_ps": 3299.97
+     },
+     "gru_peNESW_mac_U5": {
+      "instances": 4,
+      "area_um2": 13775.342,
+      "delay_ps": 3534.76
+     },
+     "io_32b_U3": {
+      "instances": 8,
+      "area_um2": 621.642,
+      "delay_ps": 754.33
+     },
+     "memoryPort_4connect_32b_U4": {
+      "instances": 8,
+      "area_um2": 477.47,
+      "delay_ps": 1059.9
+     }
+    },
+    "max_delay_ps": 3534.76,
+    "max_delay_module": "gru_peNESW_mac_U5"
+   },
+   "controller": {
+    "area_um2": 649.838,
+    "max_delay_ps": 816.91
+   },
+   "scratchpad": {
+    "words": 21568,
+    "bits_per_word": 16,
+    "bytes": 43136,
+    "ports": 9,
+    "note": "SRAM, not synthesized: one port per array memory port plus the host port"
+   },
+   "config_rom": {
+    "bits": 10482,
+    "kernels": 3,
+    "chain_bits": 3494,
+    "note": "ROM, not synthesized: every scheduled kernel's bitstream, read 1 bit per cycle"
+   },
+   "total_area_um2": 186894.526,
+   "contexts": 3
+  },
+  "hycube4": {
+   "array": {
+    "area_um2": 170162.328,
+    "module_types": {
+     "cgrame_contextcounter": {
+      "instances": 32,
+      "area_um2": null,
+      "delay_ps": null
+     },
+     "contextcell_U1": {
+      "instances": 1,
+      "area_um2": 17.556,
+      "delay_ps": 4.07
+     },
+     "hycube_in15_out15_U5": {
+      "instances": 16,
+      "area_um2": 9962.764,
+      "delay_ps": 2310.97
+     },
+     "io_32b_U3": {
+      "instances": 12,
+      "area_um2": 667.66,
+      "delay_ps": 589.88
+     },
+     "memoryPort_4connect_32b_U4": {
+      "instances": 4,
+      "area_um2": 434.91,
+      "delay_ps": 825.92
+     }
+    },
+    "max_delay_ps": 2310.97,
+    "max_delay_module": "hycube_in15_out15_U5"
+   },
+   "controller": {
+    "area_um2": 750.12,
+    "max_delay_ps": 579.57
+   },
+   "scratchpad": {
+    "words": 21568,
+    "bits_per_word": 16,
+    "bytes": 43136,
+    "ports": 5,
+    "note": "SRAM, not synthesized: one port per array memory port plus the host port"
+   },
+   "config_rom": {
+    "bits": 27415,
+    "kernels": 5,
+    "chain_bits": 5483,
+    "note": "ROM, not synthesized: every scheduled kernel's bitstream, read 1 bit per cycle"
+   },
+   "total_area_um2": 170912.448,
+   "contexts": 5
+  },
+  "hycube8": {
+   "array": {
+    "area_um2": 578626.076,
+    "module_types": {
+     "cgrame_contextcounter": {
+      "instances": 96,
+      "area_um2": null,
+      "delay_ps": null
+     },
+     "contextcell_U1": {
+      "instances": 1,
+      "area_um2": 5.852,
+      "delay_ps": 4.07
+     },
+     "hycube_in15_out15_U5": {
+      "instances": 64,
+      "area_um2": 8736.238,
+      "delay_ps": 1715.34
+     },
+     "io_32b_U3": {
+      "instances": 24,
+      "area_um2": 595.574,
+      "delay_ps": 309.29
+     },
+     "memoryPort_8connect_32b_U4": {
+      "instances": 8,
+      "area_um2": 555.142,
+      "delay_ps": 577.64
+     }
+    },
+    "max_delay_ps": 1715.34,
+    "max_delay_module": "hycube_in15_out15_U5"
+   },
+   "controller": {
+    "area_um2": 844.816,
+    "max_delay_ps": 898.0
+   },
+   "scratchpad": {
+    "words": 21568,
+    "bits_per_word": 16,
+    "bytes": 43136,
+    "ports": 9,
+    "note": "SRAM, not synthesized: one port per array memory port plus the host port"
+   },
+   "config_rom": {
+    "bits": 42885,
+    "kernels": 5,
+    "chain_bits": 8577,
+    "note": "ROM, not synthesized: every scheduled kernel's bitstream, read 1 bit per cycle"
+   },
+   "total_area_um2": 579470.892,
+   "contexts": 2
+  }
+ }
+}

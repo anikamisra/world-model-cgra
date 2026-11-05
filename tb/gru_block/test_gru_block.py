@@ -1,4 +1,4 @@
-"""cocotb test of rtl/gru_block.sv (driven by tb/gru_block/run_smoke.py), following the §3.4 protocol.
+"""cocotb test of rtl/gru_block.sv (tb/gru_block/run_smoke.py, run_regression.py), following the §3.4 protocol.
 
 Loads the tanh table, W, b and h0 through the host port once; then for each step writes x, pulses
 start, waits for done and reads h, comparing every word with h_expect. The host port is driven and
@@ -48,7 +48,8 @@ async def gru_step(dut):
   hexdir = Path(os.environ['GB_HEX'])
   steps = int(os.environ['GB_STEPS'])
   B = P.B
-  cocotb.start_soon(Clock(dut.clk, PERIOD_NS, units='ns').start())
+  if os.environ.get('GB_SV_CLOCK') != '1':  # gru_block_tb.sv generates its own clock
+    cocotb.start_soon(Clock(dut.clk, PERIOD_NS, units='ns').start())
   dut.rst.value = 1
   dut.start.value = 0
   dut.host_we.value = 0

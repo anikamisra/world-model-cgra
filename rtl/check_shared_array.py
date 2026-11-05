@@ -32,12 +32,13 @@ WORK = Path(os.environ.get('STEP4_WORK', '/artifacts/work/step4/shared_array'))
 
 
 def cfg_bits(pkg_text, index):
-  """Bit list (shift order) of kernel `index` from gru_cgra_cfg_pkg.sv."""
+  """Bit list (shift order) of kernel `index` from gru_cgra_cfg_pkg.sv (CFG[index*CFG_BITS + i])."""
+  n = int(re.search(r'localparam int CFG_BITS = (\d+);', pkg_text).group(1))
   block = pkg_text[pkg_text.index('CFG = {'):]
   lits = re.findall(r"(\d+)'h([0-9a-f]+)", block[:block.index('};')])
-  n, hexdigits = lits[::-1][index]  # the package lists kernel KERNELS-1 first
-  value = int(hexdigits, 16)
-  return [(value >> i) & 1 for i in range(int(n))]
+  assert all(int(w) == n for w, _ in lits)
+  value = int(lits[::-1][index][1], 16)  # the package lists kernel KERNELS-1 first
+  return [(value >> i) & 1 for i in range(n)]
 
 
 def configurator(bits):

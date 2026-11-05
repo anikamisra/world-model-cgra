@@ -46,7 +46,8 @@ def smoke(task):
   from cocotb.runner import get_results, get_runner
   runner = get_runner('verilator')
   runner.build(sources=[REPO / 'rtl' / 'gru_params_pkg.sv', GEN / arch / 'gru_cgra_cfg_pkg.sv', sim / 'cgrame_sim.v',
-                        GEN / arch / 'gru_array.sv', REPO / 'rtl' / 'gru_scratchpad.sv', REPO / 'rtl' / 'gru_block.sv'],
+                        GEN / arch / 'gru_array.sv', REPO / 'rtl' / 'gru_scratchpad.sv', REPO / 'rtl' / 'gru_cfg_rom.sv',
+                        REPO / 'rtl' / 'gru_block.sv'],
                hdl_toplevel='gru_block', build_dir=sim, always=True, timescale=('1ns', '1ps'),
                build_args=['-Wno-fatal', '-Wno-lint', '-Wno-style', '-Wno-MULTIDRIVEN'])
   res_json = sim / 'result.json'

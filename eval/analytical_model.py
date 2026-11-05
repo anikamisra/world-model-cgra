@@ -10,7 +10,10 @@ mapped loop; runs of the same kernel reuse its configuration):
                   kernels, GATE_ITERS = B + 1 for the others, golden/params.py), and, where the
                   functional testbench ran, the measured cycles (they add the pipeline fill);
   configuration   one scan-chain load per change of kernel in the sequence, at 1 bit per cycle, of
-                  that kernel's bitstream (CGRA-ME's configuration is a serial scan chain);
+                  the array's whole chain: the RTL (Step 4, rtl/generated/<arch>/manifest.json
+                  cfg_bits) runs every kernel on one array with CONTEXTS = the schedule's largest II,
+                  so each load shifts CONTEXTS contexts (Step 5; Step 3 counted each kernel's own
+                  bitstream, mapping.csv bitstream_bits);
   per full step   8 x the block step (one array instance runs one block, spec §3.4);
   per rollout     15 x the full step (imag_length 15); configurations are reloaded every step
                   unless the schedule is a single kernel.
@@ -58,10 +61,11 @@ def main():
     kernels = list(dict.fromkeys(runs))  # schedule order (a set's order varies per process)
     ii = {k: int(rows[(k, arch)]['ii']) for k in kernels}
     bits = {k: int(rows[(k, arch)]['bitstream_bits']) for k in kernels}
+    chain = json.loads((REPO / 'rtl' / 'generated' / arch / 'manifest.json').read_text())['cfg_bits']
     meas = {k: rows[(k, arch)]['kernel_cycles'] for k in kernels}
     kernel_cyc = sum(ii[k] * trips(k, P.B) for k in runs)
     measured = sum(int(meas[k]) for k in runs) if all(meas[k] for k in runs) else None
-    cfg_cyc = sum(bits[k] for k in loads)
+    cfg_cyc = chain * len(loads)
     resident = len(kernels) == 1
     full = BLOCKS * kernel_cyc
     roll_kernel = ROLLOUT * full
@@ -77,7 +81,7 @@ def main():
       k12 += math.ceil(per_iter * trips(k, B12))
     result[arch] = dict(
         arch_opts=rows[(kernels[0], arch)]['arch_opts'], runs=runs, config_loads=loads,
-        ii=ii, bitstream_bits=bits, block_kernel_cycles=kernel_cyc, block_measured_cycles=measured,
+        ii=ii, bitstream_bits=bits, chain_bits=chain, block_kernel_cycles=kernel_cyc, block_measured_cycles=measured,
         block_config_cycles=cfg_cyc, block_total_cycles=kernel_cyc + cfg_cyc,
         step_kernel_cycles=full, step_total_cycles=full + BLOCKS * cfg_cyc,
         rollout_kernel_cycles=roll_kernel, rollout_total_cycles=roll_kernel + BLOCKS * roll_cfg,
@@ -93,14 +97,16 @@ def main():
   (OUT / 'analytical.json').write_text(json.dumps(dict(stream_words_per_cycle=STREAM_WORDS_PER_CYCLE,
                                                        arrays=result), indent=2) + '\n')
   md = ['# Analytical cycle model (Step 3)', '',
-        'Machine-written by `eval/analytical_model.py` from `results/step3/mapping.csv` and the schedules in '
-        '`cgra/mappings.yaml`. Kernel cycles = II x trip count per run; configuration = one scan-chain load (1 bit '
-        'per cycle) per change of kernel; full step = 8 blocks; rollout = 15 steps.', '',
-        '| Array | Kernel runs per block step | Config loads | Block: kernel cycles | Block: measured | Block: config cycles | Full step: kernel | Full step: with config | 15-step rollout: with config | size12m block: kernel (projected) |',
+        'Machine-written by `eval/analytical_model.py` from `results/step3/mapping.csv`, the schedules in '
+        '`cgra/mappings.yaml` and the scan-chain length of each array (`rtl/generated/<arch>/manifest.json`). Kernel '
+        'cycles = II x trip count per run; configuration = one load of the array\'s whole scan chain (1 bit per cycle) '
+        'per change of kernel (Step 5: the RTL runs every kernel on one array with the schedule\'s largest II as its '
+        'contexts); full step = 8 blocks; rollout = 15 steps.', '',
+        '| Array | Kernel runs per block step | Config loads x chain bits | Block: kernel cycles | Block: measured | Block: config cycles | Full step: kernel | Full step: with config | 15-step rollout: with config | size12m block: kernel (projected) |',
         '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
   for arch, r in result.items():
     seq = ', '.join(f"{k} (II {r['ii'][k]})" for k in dict.fromkeys(r['runs']))
-    md.append(f"| {arch} ({r['arch_opts']}) | {len(r['runs'])}: {seq} | {len(r['config_loads'])} | "
+    md.append(f"| {arch} ({r['arch_opts']}) | {len(r['runs'])}: {seq} | {len(r['config_loads'])} x {r['chain_bits']} | "
               f"{r['block_kernel_cycles']} | {r['block_measured_cycles'] or '-'} | {r['block_config_cycles']} | "
               f"{r['step_kernel_cycles']} | {r['step_total_cycles']} | {r['rollout_total_cycles']} | "
               f"{r['size12m_block_kernel_cycles']} |")

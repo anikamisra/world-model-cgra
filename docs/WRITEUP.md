@@ -793,20 +793,20 @@ Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`
 - **Documentation:** the fill transient (above); the inline lint waivers (Step 4); the files `gen_params.py` writes; the training trials' step count (`workload/trial_summary.py`); the toolchain versions the image pins (Known limitations).
 
 ### Results
-**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `730c5af`, and every verify target exits 0 in 1452 s:
+**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `9a6aa71` (the final audit), and every verify target exits 0 in 1500 s:
 
 | Target | Wall time (s) |
 | --- | --- |
-| `verify-step0` | 410 |
+| `verify-step0` | 397 |
 | `verify-step1` | 4 |
-| `verify-step2` | 9 |
-| `verify-step3` | 598 |
-| `verify-step4` (reusing Step 3's mappings) | 119 |
-| `verify-step5` | 312 |
+| `verify-step2` | 10 |
+| `verify-step3` | 592 |
+| `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 184 |
+| `verify-step5` | 313 |
 
-`make verify-step6` takes 1456 s in all (`results/step6/runtime.json`).
+`make verify-step6` takes 1504 s in all (`results/step6/runtime.json`).
 
-**Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, and every cited file exists.
+**Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, every cited file exists, and every bare file name names one file under `results/`.
 
 ### Rerun from a fresh clone
 ```sh

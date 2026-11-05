@@ -128,13 +128,17 @@ _verify-step5:
 	@echo "verify-step5: PASS"
 
 # ---- Step 6: write-up and one-command reproduction ----
-# Every result number in docs/WRITEUP.md cites a results/ file, and make reproduce-fast passes in a
+# docs/slides.html and docs/WRITEUP_CONCISE.md match the committed results, every result number in
+# docs/WRITEUP.md cites a results/ file, and make reproduce-fast passes in a
 # fresh clone of this commit (scripts/verify_fresh_clone.sh; uses this checkout's setup artifacts).
 verify-step6:
 	$(TIMEIT) results/step6/runtime.json verify-step6 -- $(MAKE) --no-print-directory _verify-step6
 
 _verify-step6:
-	@# The fresh clone first: it writes results/step6/reproduce_fast.md, which the write-up cites.
+	@# The slides and the concise write-up match the committed results. This runs before the fresh
+	@# clone, which rewrites results/step6/reproduce_fast.* (quoted by both) with this run's record.
+	$(MAKE) --no-print-directory summaries-check
+	@# The fresh clone: it writes results/step6/reproduce_fast.md, which the write-up cites.
 	scripts/verify_fresh_clone.sh
 	$(PY) scripts/check_writeup.py
 	@echo "verify-step6: PASS"

@@ -123,7 +123,7 @@ Bitstream lengths, latencies, mapping times and the fill transient are in `resul
 
 ### Rerun from a fresh clone
 ```sh
-git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
+git clone --recurse-submodules https://github.com/anikamisra/world-model-cgra.git && cd world-model-cgra
 # macOS: brew install uv colima docker docker-buildx
 #        colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w
 # Linux without Docker (e.g. an HPC cluster with Singularity/Apptainer and rootless podman):

@@ -63,6 +63,8 @@ def load():
   d['reg8'] = {a: js(f'step5/regression_8blocks_{a}.json')['summary'][a] for a in ARCHS}
   d['rep'] = js('step6/reproduce_fast.json')
   d['range'] = js('step2/range_summary.json')
+  d['place'] = js('step3/placement.json')
+  d['attempts'] = list(csv.DictReader(open(RES / 'step3' / 'attempts.csv')))
   return d
 
 
@@ -225,6 +227,64 @@ def array_grid(kind):
   return f'<div class="agrid">{cells}</div>'
 
 
+SYM = {'mul': '×', 'add': '+', 'sub': '−', 'shl': '<<', 'ashr': '>>', 'lshr': '>>', 'and': '&', 'or': '|', 'xor': '^',
+       'load': 'ld', 'store': 'st', 'act16': 'act', 'rsat16': 'rsat', 'icmp': 'cmp', 'input': 'in', 'output': 'out'}
+
+
+def place_grid(v, kind, detailed, cell=68, side=34, edge=16, gap=4):
+  """A kernel's placement on a 4x4 array: per cell, the ops of each context (detailed) or all of them."""
+  cells, ii = v['cells'], v['ii']
+
+  def content(cid):
+    c = cells.get(cid)
+    if not c or (not c['ops'] and not c['routes']):
+      return '', 'idle'
+    if not c['ops']:
+      return '<div class="rt">route</div>', ''
+    if not detailed:
+      seen = []
+      for _, unit, op in c['ops']:
+        if SYM[op] not in seen:
+          seen.append(SYM[op])
+      return ' '.join(seen), ''
+    lines = []
+    for ctx in range(ii):
+      ops = [f'<u>{SYM[o]}</u>' if unit == 'MUL' else SYM[o] for cx, unit, o in c['ops'] if cx == ctx]
+      if ops:
+        lines.append(f'<div><i>{ctx}</i>{" ".join(ops)}</div>')
+    return ''.join(lines), ''
+
+  layout = [['corner'] + [f'io_top_{c}' for c in range(4)] + ['corner']]
+  for r in range(4):
+    right = f'mem_right_{r}' if kind == 'gru' else f'io_right_{r}'
+    layout.append([f'mem_{r}'] + [f'pe_c{c}_r{r}' for c in range(4)] + [right])
+  layout.append(['corner'] + [f'io_bottom_{c}' for c in range(4)] + ['corner'])
+  out = []
+  for row in layout:
+    for cid in row:
+      if cid == 'corner':
+        out.append('<div class="pcell corner"></div>')
+        continue
+      text, state = content(cid)
+      typ = 'pe' if cid.startswith('pe_') else 'mem' if cid.startswith('mem') else 'io'
+      if typ == 'pe' and kind == 'gru':
+        col = int(cid.split('_')[1][1:])
+        typ += ' mac' if col == 0 else ' act' if col == 3 else ''
+      tip = e(f"{cid}: " + (', '.join(f'context {cx} {u} {o}' for cx, u, o in cells[cid]['ops']) if cid in cells and cells[cid]['ops']
+                            else 'routes values' if cid in cells and cells[cid]['routes'] else 'unused'))
+      out.append(f'<div class="pcell {typ} {state}" title="{tip}">{text}</div>')
+  style = (f'grid-template-columns:{side}px repeat(4, {cell}px) {side}px;'
+           f'grid-template-rows:{edge}px repeat(4, {cell}px) {edge}px;gap:{gap}px')
+  return f'<div class="pgrid{" compact" if not detailed else ""}" style="{style}">{"".join(out)}</div>'
+
+
+def place_panel(name, v, kind, detailed, **kw):
+  s = v['summary']
+  head = (f'<div class="phead"><code>{short(name)}</code> <span class="muted">II {v["ii"]} · {s["ops"]} ops'
+          + (f' · {s["pes_computing"]} PEs compute' if detailed else '') + '</span></div>')
+  return f'<div class="ppanel">{head}{place_grid(v, kind, detailed, **kw)}</div>'
+
+
 def compare_rows(m):
   """Rows of the gru 4x4 vs HyCUBE 4x4 / 8x8 comparison: ('section', title) or
   (label, [text per array], index of the best value or None, 'lower' | 'higher' | None)."""
@@ -311,6 +371,7 @@ def metrics(d):
   m['facts'] = {a: arch_facts(d, a) for a in ARCHS}
   m['timeline'] = {a: timeline(d, a) for a in ARCHS}
   m['rng'] = d['range']['real']
+  m['place'] = d['place']
   return m
 
 
@@ -353,12 +414,6 @@ def slides(d):
 <div class="box">h<sub>t</sub> → z<sub>t</sub> is sampled from it, the actor picks a<sub>t</sub>, and the next step starts</div>
 </div>
 </div>''', ['docs/RSSM_team_plan.md §2–3']))
-
-  # the kernel's dataflow
-  S.append(slide('The kernel', 'Inside one block step: how the dependencies flow', f'''
-{dataflow_html()}
-<p class="caption2">Each g needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts. r must come before c; u does not depend on r or c; the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (names without the <code>gru_</code> prefix).</p>''',
-                   ['docs/RSSM_team_plan.md §2', 'rtl/generated/<arch>/manifest.json']))
 
   # plan
   steps = [('0', 'Toolchain', 'containers, CGRA-ME smoke test'), ('1', 'Golden model', 'bit-accurate fixed point'),
@@ -477,7 +532,7 @@ def slides(d):
 <div class="archcol"><div class="subhead"><code>gru</code> 4×4 (ours: <code>cgra/archs/GruArch.cpp</code>)</div>
 <div class="archrow">{array_grid('gru')}
 <ul class="tiny">
-<li>The same PEs and crossbar, plus <b>MAC PEs</b> (left): a multiplier feeds the ALU, so s + x·w is one operation.</li>
+<li>The same PEs and crossbar, plus <b>MAC PEs</b> (left): a multiplier feeds the ALU, so one PE can compute s + x·w per cycle.</li>
 <li><b>ACT PEs</b> (right): <code>act16</code> is tanh or sigmoid (table in a ROM), <code>rsat16</code> rounds, shifts and saturates; one operation each.</li>
 <li>{g4['mem']} memory ports, both sides of every row; {g4['io']} IO pins.</li>
 <li>Our step: <b>{g4['runs']} kernel runs, {g4['loads']} configuration loads</b>, {g4['contexts']} contexts.</li>
@@ -485,6 +540,41 @@ def slides(d):
 </div>
 <p class="caption2">Both go through the same CGRA-ME flow (mapper, Verilog, bitstreams). HyCUBE 8×8 is the 4×4 design scaled up: {h8f['pes']} PEs, {h8f['mem']} memory ports, {h8f['io']} IO pins.</p>''',
                    ['cgra/archs/GruArch.cpp', 'rtl/generated/<arch>/manifest.json']))
+
+  # the kernel's dataflow
+  S.append(slide('Step 3 · Dataflow', 'Inside one block step: how the dependencies flow', f'''
+{dataflow_html()}
+<p class="caption2">Each g needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts. r must come before c; u does not depend on r or c; the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (names without the <code>gru_</code> prefix).</p>''',
+                   ['docs/RSSM_team_plan.md §2', 'rtl/generated/<arch>/manifest.json']))
+
+  # step 3: where each kernel's ops run, on gru 4x4 and on HyCUBE 4x4
+  P = m['place']
+  g, hy = P['gru4'], P['hycube4']
+  units = lambda v, unit=None, op=None: sum(1 for c in v['cells'].values() for _, u, o in c['ops']  # noqa: E731
+                                            if (unit is None or u == unit) and (op is None or o == op))
+  gm = g['gru_mac']
+  gate_x = next(r for r in d['attempts'] if r['kernel'] == 'gru_gate_x')
+  panels = ''.join(place_panel(k, v, 'gru', True, cell=60, side=32, edge=12) for k, v in g.items())
+  S.append(slide('Step 3 · Placement', 'Where each <code>gru</code> kernel runs on <code>gru</code> 4×4', f'''
+<div class="pwrap">{panels}</div>
+<ul class="tiny spacedtop">
+<li><b>ACT column:</b> <code>act16</code> and <code>rsat16</code> run only on the right-column ACT PEs: {units(g['gru_gate_r_x'], 'ACT')} in <code>gate_r</code>, {units(g['gru_gate_h_x'], 'ACT')} in <code>gate_h</code>. On HyCUBE each becomes a chain of ALU ops (next slide).</li>
+<li><b>MAC column:</b> {units(gm, 'MUL', 'mul')} of <code>gru_mac</code>'s {units(gm, op='mul')} multiplies runs on a MAC PE's multiplier (underlined); the mapper puts the rest on ALUs, which multiply too, and uses the multipliers' adder for adds. It does not seek out the fused s + x·w.</li>
+<li><b>Memory ports:</b> a <code>gru_mac</code> iteration makes {units(gm, op='load')} loads and {units(gm, op='store')} stores, on {gm['summary']['mem_ports_used']} of the 8 ports; HyCUBE 4×4 did not map this three-gate MAC. The unsplit gate ({gate_x['mem_ops']} memory ops) did not place either, hence <code>gate_r</code> + <code>gate_h</code>.</li>
+</ul>
+<p class="caption2 small">Lines 0, 1, 2: contexts (cycles within the II). × multiply · + add · − subtract · &lt;&lt; &gt;&gt; shifts · &amp; and · act, rsat: the custom ops · ld, st: load, store · route: the PE only passes values · constants not shown · hover a cell for its ops.</p>''', ['results/step3/placement.json', 'results/step3/attempts.csv']))
+
+  panels = ''.join(place_panel(k, v, 'hycube', False, cell=40, side=22, edge=14, gap=3) for k, v in hy.items())
+  ops_txt = ', '.join(f"<code>{short(k)}</code> {v['summary']['ops']} (II {v['ii']})" for k, v in hy.items())
+  S.append(slide('Step 3 · Placement', 'Where the micro-kernels run on HyCUBE 4×4', f'''
+<div class="pwrap five">{panels}</div>
+<ul class="tiny spacedtop">
+<li><b>Every PE is the same,</b> so tanh, sigmoid, rounding and saturation become chains of ALU ops (shifts, masks, adds). Ops per kernel: {ops_txt}.</li>
+<li><b>Memory only through the left column:</b> {', '.join(f"<code>{short(k)}</code> {v['summary']['mem_ports_used']}" for k, v in hy.items())} of the {F['hycube4']['mem']} ports used; loads and stores reach them through the left-column PEs.</li>
+<li><b>IO pins</b> (top, bottom, right) carry the micro-kernels' base-address inputs (<code>in</code>).</li>
+<li><b>Five kernels, 11 runs per block step:</b> each change of kernel reloads the configuration, the cost in the cycle timeline (Step 5).</li>
+<li class="muted">Each PE lists every op it runs, over all contexts; hover a cell for the details. HyCUBE 8×8's placements: <code>results/step3/placement.md</code>.</li>
+</ul>''', ['results/step3/placement.json']))
 
   # step 4
   S.append(slide('Step 4 · RTL integration', '<code>gru_block</code>: one block step per start pulse', f'''
@@ -694,6 +784,20 @@ td.better, th.better { color:var(--ink2); font-size:.92em; white-space:nowrap; }
 table.verify { font-size:16px; } table.verify td { padding:9px 14px 9px 0; }
 table.defs { font-size:14.5px; margin-top:12px; } table.defs td, table.defs th { padding:5px 14px 5px 0; }
 svg .seglabel { fill:var(--ink2); font-size:11px; }
+.pwrap { display:flex; gap:28px; } .pwrap.five { gap:10px; }
+.ppanel { display:flex; flex-direction:column; gap:6px; }
+.phead { font-size:14px; } .pwrap.five .phead { font-size:12.5px; }
+.pgrid { display:grid; }
+.pcell { border-radius:5px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11px; line-height:1.3;
+  display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:var(--ink); }
+.pcell.pe { border:1px solid var(--axis); } .pcell.mac { background:var(--mac); } .pcell.act { background:var(--act); }
+.pcell.mem { background:var(--chip); font-size:10px; } .pcell.io { border:1px solid var(--grid); font-size:9px; }
+.pcell.idle { color:var(--muted); opacity:.45; } .pcell.corner { visibility:hidden; }
+.pcell i { font-style:normal; color:var(--muted); margin-right:4px; } .pcell u { text-decoration-thickness:1.5px; text-underline-offset:2px; }
+.pcell .rt { color:var(--muted); font-family:system-ui, -apple-system, "Segoe UI", sans-serif; font-size:10.5px; }
+.pgrid.compact .pcell { font-size:9.5px; line-height:1.2; padding:1px; word-spacing:-1px; }
+.pgrid.compact .pcell.mem, .pgrid.compact .pcell.io { font-size:8.5px; }
+ul.spacedtop { margin-top:14px; }
 .tip { position:fixed; z-index:10; pointer-events:none; background:var(--surface); color:var(--ink);
   border:1px solid var(--axis); border-radius:6px; padding:6px 9px; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.12); }
 .pageno { display:flex; align-items:center; gap:8px; white-space:nowrap; }

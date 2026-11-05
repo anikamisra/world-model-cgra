@@ -65,6 +65,7 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
   - gru 4×4: `gru_mac` (II 2), `gru_gate_r_x` (II 3), `gru_gate_h_x` (II 2).
 - HyCUBE 4×4 against gru 4×4 (`rtl/generated/<arch>/manifest.json`): both have 16 PEs with an ALU, registers and a crossbar to the N, E, S and W neighbours. HyCUBE has 4 memory ports (left column) and 12 IO pins; a multiply-add takes two ALU operations, and tanh and sigmoid take many plus two table loads. gru adds multiply-add PEs (left column: s + x·w in one operation), activation PEs (right column: `act16` and `rsat16`, one operation each), and 8 memory ports on both sides (8 IO pins). So one block step takes 3 kernel runs and 3 configuration loads on gru, against 11 runs and 6 loads on HyCUBE. HyCUBE 8×8 has 64 PEs and 8 memory ports.
 - The C kernels are bit-exact with the golden model natively in all 3 splits: 2,656 block steps each, 0 mismatches (`results/step3/native_check.json`).
+- Placement (`results/step3/placement.json`): on gru 4×4, `act16` and `rsat16` run only on the right-column ACT PEs (4 in `gru_gate_r_x`, 4 in `gru_gate_h_x`); 1 of `gru_mac`'s 4 multiplies runs on a MAC PE's multiplier (ClusteredMapper puts the rest on ALUs, which multiply too); `gru_mac`'s 4 loads and 3 stores per iteration use 6 of its 8 memory ports. On HyCUBE 4×4 every op is an ALU op: `gru_act` is 38 ops at II 5.
 - Each GRU mapping is simulated on CGRA-ME's own RTL with its own bitstream: 14 of 14 pass (`results/step3/mapping.csv`).
 
 ## Step 4: RTL integration
@@ -117,7 +118,7 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
 
 **What.** `make reproduce-fast` re-runs every step's check from committed inputs (no training, no network); `make verify-step6` runs it in a fresh clone and checks that every result number in `WRITEUP.md` cites its `results/` file. Verifying found a CGRA-ME ILPMapper bug (a route reading the previous iteration's value; fixed in our patch) and stray writes in the Step 0 harness. A final audit of every step added a guard for the generic kernels' 32-bit rounding limit, a check that drain-tail stores never clobber data a later kernel reads, and the host-protocol tests; no committed result changed.
 
-**Results** (`results/step6/reproduce_fast.json`): every target passes in a fresh clone of commit `0f43d22`, 1,504 s in all on one 16-core node (`verify-step0` 412 s, `verify-step1` 5 s, `verify-step2` 11 s, `verify-step3` 588 s, `verify-step4` 182 s, `verify-step5` 306 s).
+**Results** (`results/step6/reproduce_fast.json`): every target passes in a fresh clone of commit `1473baf`, 1,503 s in all on one 16-core node (`verify-step0` 403 s, `verify-step1` 4 s, `verify-step2` 12 s, `verify-step3` 594 s, `verify-step4` 182 s, `verify-step5` 308 s).
 
 ## Limitations and next steps
 

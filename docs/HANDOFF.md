@@ -1,4 +1,4 @@
-# Handoff: state of the project (updated 2026-11-05, Step 6)
+# Handoff: state of the project (updated 2026-11-05, after Step 6)
 
 For a new Claude Code session. The project now runs on the UMich ARC Lighthouse server (moved from the Mac on 2026-11-02). The authoritative documents:
 - **The process:** `prompt.md` (outside the repo, next to it). The core rules are summarized below.
@@ -29,7 +29,8 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - Step 3: merged into `Chris` (PR #4); its review approved changes 11–14 (§10).
 - Step 4: merged into `Chris` (PR #5). Review: Step 5 updates the analytical model's configuration cost to the shared chain, synthesizes the array and controller with memories reported by size, and keeps `0_random_walk.npz` as the smoke vector.
 - Step 5: merged into `Chris` (PR #6). Review: configuration memory reported as ROM bits; the CGRA quoted at its timing bound against CPU/GPU; Step 6 discusses cheaper configuration as future work.
-- Step 6: done on branch `step-6-writeup`, PR into `Chris` (see the PR for review state). This is the last step of the plan.
+- Step 6: merged into `Chris` (PR #7, with the final audit). Review: no upstream CGRA-ME issue, no `reproduce-full` run, keep the accumulator range guard (not an overflow-free `RND`), and add a slide deck for the team.
+- After the plan: `docs/slides.html` and `docs/WRITEUP_CONCISE.md`, generated from `results/` by `scripts/make_slides.py` and `scripts/make_writeup_concise.py` (branch `slides`). Regenerate them whenever results change (`make summaries-check`).
 - Final audit (on `step-6-writeup`, PR #7): every step re-read against the spec. No committed result changed; latent bugs and doc errors fixed (WRITEUP Step 6, "Final audit"). New invariants enforced: the 32-bit accumulator range (`golden.fixed.check_hw_acc_range`), drain tails (`cgra/schedule.py check_drain_tails`, in `gen_rtl.py`), the host protocol (`tb/gru_block/run_protocol.py`, in `verify-step4`).
 
 ## Working on Lighthouse

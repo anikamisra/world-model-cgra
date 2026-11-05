@@ -8,6 +8,8 @@ fixed-point golden model driven by real DreamerV3 data. Results and their source
 
 - Spec: [`docs/RSSM_team_plan.md`](docs/RSSM_team_plan.md)
 - Write-up, results and rerun commands: [`docs/WRITEUP.md`](docs/WRITEUP.md)
+- Concise write-up, each step and its results: [`docs/WRITEUP_CONCISE.md`](docs/WRITEUP_CONCISE.md)
+- Slides for a team walk-through: [`docs/slides.html`](docs/slides.html) (open in a browser; arrow keys to move)
 
 ## Quick start (macOS Apple Silicon or Linux)
 

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_slides import ARCHS, NAME, REPO, load, metrics, n  # noqa: E402
+from make_slides import ARCHS, NAME, REPO, compare_rows, load, metrics, n  # noqa: E402
 
 OUT = REPO / 'docs' / 'WRITEUP_CONCISE.md'
 
@@ -31,7 +31,7 @@ def render(d):
   cyc, syn, man, host, area, path = m['cyc'], m['syn'], m['man'], m['host'], m['area'], m['path']
   acc, tg, num, base, vs, nat, v = m['acc'], m['tg'], m['num'], m['base'], m['vs'], m['nat'], m['v']
   act = num['activations']
-  rng = d['range']['real']
+  rng = m['rng']
   reg = d['reg']
   rep = d['rep']
   row = lambda label, f: f'| {label} | ' + ' | '.join(f(a) for a in ARCHS) + ' |'  # noqa: E731
@@ -50,6 +50,11 @@ def render(d):
         'The project takes that block step from a trained agent down to RTL on coarse-grained reconfigurable arrays '
         '(CGRAs) mapped with CGRA-ME 2.0.1. It compares the generic HyCUBE (4×4 and 8×8) with `gru`, a 4×4 array '
         'specialized for this kernel, and checks every array bit for bit against a fixed-point golden model.', '',
+        '**Dataflow of one block step.** Each g needs all 64 products of its column, so the 64×192 multiply-accumulate '
+        'finishes before any gate starts. r must come before c = tanh(r ⊙ g_c); u does not depend on r or c; the blend '
+        'needs c, u and the old h. Within a step the 8 blocks are independent. Between steps, DreamerV3\'s host layers mix '
+        'all 8 blocks (plus the stochastic state and the action) to build the next x, so they run on the host: on the '
+        'CGRA, W and h stay in the scratchpad, and per step the host writes x (64 words) and reads h (64 words).', '',
         '## Headline results', '',
         head, sep,
         row('Cycles per block step, start to done', lambda a: n(cyc[a]['rtl_start_to_done'])),
@@ -93,6 +98,15 @@ def render(d):
         f"(limit {num['limits']['dreamer_core']:.0e}).", '']
 
   L += ['## Step 2: Workload and vectors', '',
+        f"**Why train the agent?** Not for bit-exactness: the RTL matches the golden model on any weights, and the "
+        f"{vs['directed']['files']} directed vectors are synthetic. Training provides what random weights cannot: real "
+        f"value ranges to size the fixed-point formats (the largest |x| is {rng['max_abs_x_closed_loop']:.2f} against a "
+        f"limit of 16, |W| {rng['max_abs_w']:.2f} against 4, the largest accumulator partial sum "
+        f"{rng['max_abs_acc_partial_closed_loop']:.1f} against 128; `results/step2/range_summary.json`), real dynamics to "
+        'measure what fixed point costs (rounding errors compound over 15-step rollouts, and a few real rollouts amplify '
+        'them chaotically), and the real workload the spec asks the RTL to be verified on. After training, the agent is '
+        'only run (inference) to record the vectors; the CPU and H100 baseline times the same step and does not depend '
+        'on the weights.', '',
         '**What.** DreamerV3 is trained on walker-walk, and test vectors are dumped from the trained model: 15-step '
         'imagination rollouts, observed steps, and hand-made directed cases that hit the format limits. A closed-loop '
         'replay (the fixed-point h fed back through a float host model) measures what fixed point costs in accuracy, '
@@ -104,7 +118,9 @@ def render(d):
         f"observed steps and {vs['directed']['files']} directed cases (`results/step2/vector_set.json`).",
         f"- Ranges: no format trigger fires; the largest accumulator partial sum is {rng['max_abs_acc_partial_closed_loop']:.2f} "
         f"against a limit of 128, and the largest x {rng['max_abs_x_closed_loop']:.2f} against 16 (`results/step2/range_summary.json`).",
-        f"- Accuracy (`results/step2/accuracy.json`): one step {acc['one_step']:.5f} (target 2⁻⁹ = {tg['one_step']:.5f}); "
+        "- Accuracy, as the largest |h_fixed − h_float| over every h value (h lies between −1 and 1; lower is better). "
+        "One step starts both from the same h; the closed loop feeds the fixed-point h back for 15 steps, as the hardware does. "
+        f"Results (`results/step2/accuracy.json`): one step {acc['one_step']:.5f} (target 2⁻⁹ = {tg['one_step']:.5f}); "
         f"15-step closed loop, median rollout {acc['rollout_median']:.5f} (target 2⁻⁶ = {tg['rollout_median']:.4f}) and "
         f"worst {acc['rollout_max']:.4f} (target 2⁻⁵ = {tg['rollout_every']:.4f}).",
         f"- Baseline, one block step at batch 1 (float32): {base[('cpu', 'block', 1)]:.2f} µs on the server CPU, "
@@ -122,7 +138,17 @@ def render(d):
         '**Results.**',
         '- Kernel schedule of one block step, with each kernel\'s II (`rtl/generated/<arch>/manifest.json`):']
   L += [f'  - {NAME[a]}: {schedule(man[a])}.' for a in ARCHS]
-  L += [f"- The C kernels are bit-exact with the golden model natively in all 3 splits: {nat['micro']['block_steps']:,} "
+  F = m['facts']
+  L += [f"- HyCUBE 4×4 against gru 4×4 (`rtl/generated/<arch>/manifest.json`): both have {F['hycube4']['pes']} PEs with an ALU, "
+        "registers and a crossbar to the N, E, S and W neighbours. HyCUBE has "
+        f"{F['hycube4']['mem']} memory ports (left column) and {F['hycube4']['io']} IO pins; a multiply-add takes two ALU "
+        "operations, and tanh and sigmoid take many plus two table loads. gru adds multiply-add PEs (left column: "
+        "s + x·w in one operation), activation PEs (right column: `act16` and `rsat16`, one operation each), and "
+        f"{F['gru4']['mem']} memory ports on both sides ({F['gru4']['io']} IO pins). So one block step takes "
+        f"{F['gru4']['runs']} kernel runs and {F['gru4']['loads']} configuration loads on gru, against "
+        f"{F['hycube4']['runs']} runs and {F['hycube4']['loads']} loads on HyCUBE. HyCUBE 8×8 has {F['hycube8']['pes']} "
+        f"PEs and {F['hycube8']['mem']} memory ports.",
+        f"- The C kernels are bit-exact with the golden model natively in all 3 splits: {nat['micro']['block_steps']:,} "
         f"block steps each, {sum(nat[s]['mismatched'] for s in nat)} mismatches (`results/step3/native_check.json`).",
         f"- Each GRU mapping is simulated on CGRA-ME's own RTL with its own bitstream: "
         f"{sum(r['testbench'] == 'PASS' for r in m['gru_maps'])} of {len(m['gru_maps'])} pass (`results/step3/mapping.csv`).", '']
@@ -153,14 +179,27 @@ def render(d):
         f"- Regression: block 0 of {reg['gru4']['files']} files ({reg['gru4']['steps']} steps), then all 8 blocks: "
         f"{m['words']:,} h words per array, 0 mismatches on every array (`results/step5/regression.json`, "
         '`results/step5/regression_8blocks_<arch>.json`).',
-        '- Cycles per block step (`results/step5/cycles.csv`): every cycle is accounted for (configuration loads + '
-        f"kernel runs + controller overhead); the analytical model is within {min(m['agree']):.1f}–{max(m['agree']):.1f}%.", '',
-        head, sep,
-        row('Configuration loads', lambda a: n(cyc[a]['config_cycles'])),
-        row('Kernel runs', lambda a: n(cyc[a]['kernel_cycles_tb'])),
-        row('Controller overhead', lambda a: n(cyc[a]['run_overhead'])),
-        row('Start to done', lambda a: n(cyc[a]['rtl_start_to_done'])), '',
-        f"- Synthesis (`results/step5/synth.json`): see the headline table. `gru`'s fused multiply-add lengthens its "
+        '- What the cycle numbers mean (lower is better for all of them):',
+        "  - **Configuration load:** one kernel's bitstream shifted into the array's scan chain, 1 bit per cycle, with the "
+        'array idle; once per change of kernel. Cycles = loads × chain bits. No computing happens.',
+        '  - **Kernel run:** the array executing one kernel: II × its iterations, plus the pipeline filling.',
+        '  - **Controller overhead:** after each run, II, a drain tail of 8·II + 64 cycles so the last stores land, and 1 stop '
+        'cycle; it grows with the number of runs.',
+        '  - **Start to done:** one block step, the three added up; **with host transfers** adds 128 cycles to write x and '
+        'read h. **Configuration share:** configuration cycles ÷ start to done.',
+        f"- Every cycle is accounted for; the analytical model is within {min(m['agree']):.1f}–{max(m['agree']):.1f}% "
+        '(`results/step5/cycles.csv`). The full comparison (`results/step5/cycles.csv`, `results/step5/synth.json`, '
+        '`rtl/generated/<arch>/manifest.json`; bold is the best value in each row):', '']
+  L += ['| | ' + ' | '.join(NAME[a] for a in ARCHS) + ' | Better |', '| --- | ' + ' | '.join('---' for _ in ARCHS) + ' | --- |']
+  for r in compare_rows(m):
+    if r[0] == 'section':
+      L.append(f'| **{r[1]}** | ' + ' | '.join('' for _ in ARCHS) + ' | |')
+      continue
+    label, texts, best, better = r
+    L.append(f'| {label} | ' + ' | '.join(f'**{x}**' if i == best else x for i, x in enumerate(texts))
+             + f" | {better or ''} |")
+  L += ['',
+        f"- Synthesis (`results/step5/synth.json`): see the table above. `gru`'s fused multiply-add lengthens its "
         f"slowest PE path to {path['gru4']:.0f} ps, against {path['hycube4']:.0f} ps on HyCUBE 4×4.",
         f"- Against a CPU and a GPU (float32, batch 1): one array at its clock bound needs at least {m['bound']['gru4']:.1f} µs "
         f"per block step (gru 4×4), against {base[('cpu', 'block', 1)]:.2f} µs and {base[('cuda', 'block', 1)]:.1f} µs "

@@ -770,7 +770,7 @@ Step 6 makes the project checkable in one command and finishes this write-up: th
   4. runs `--fast`.
 
   It asks before starting, because it takes hours, and the new files replace the committed ones (the numbers in this write-up then no longer apply).
-- **`make verify-step6`:** runs `scripts/verify_fresh_clone.sh`, then `scripts/check_writeup.py`. The fresh clone is of the current commit. It shares this checkout's setup artifacts, takes DreamerV3 from the local submodule (no network), and runs `make reproduce-fast`.
+- **`make verify-step6`:** runs `make summaries-check` (the slides and the concise write-up are what the committed results produce), then `scripts/verify_fresh_clone.sh`, then `scripts/check_writeup.py`. The fresh clone is of the current commit. It shares this checkout's setup artifacts, takes DreamerV3 from the local submodule (no network), and runs `make reproduce-fast`.
 - **The number check:** it covers the parts of this file that report results: the Overview, every Results and Rerun section, Findings while verifying, and Known limitations. There, each paragraph, bullet or table with a number must cite a file under `results/` (a table or list may be cited by the paragraph that introduces it). Anywhere in the file, every cited file must exist, and a bare file name must name exactly one file under `results/`. The other sections hold design parameters and spec targets, sourced from `params/gru_params.yaml` and the spec. Step, section and change references, array sizes, versions and names with digits are not counted as numbers.
 
 ### Findings while verifying
@@ -794,18 +794,18 @@ Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`
 - **Documentation:** the fill transient (above); the inline lint waivers (Step 4); the files `gen_params.py` writes; the training trials' step count (`workload/trial_summary.py`); the toolchain versions the image pins (Known limitations).
 
 ### Results
-**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `9a6aa71` (the final audit), and every verify target exits 0 in 1500 s:
+**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `0f43d22` (after the final audit and the team summaries), and every verify target exits 0 in 1504 s:
 
 | Target | Wall time (s) |
 | --- | --- |
-| `verify-step0` | 397 |
-| `verify-step1` | 4 |
-| `verify-step2` | 10 |
-| `verify-step3` | 592 |
-| `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 184 |
-| `verify-step5` | 313 |
+| `verify-step0` | 412 |
+| `verify-step1` | 5 |
+| `verify-step2` | 11 |
+| `verify-step3` | 588 |
+| `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 182 |
+| `verify-step5` | 306 |
 
-`make verify-step6` takes 1504 s in all (`results/step6/runtime.json`).
+`make verify-step6` takes 1509 s in all (`results/step6/runtime.json`), including the summaries check.
 
 **Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, every cited file exists, and every bare file name names one file under `results/`.
 
@@ -821,6 +821,7 @@ Expected output ends with `reproduce --fast: PASS`, and for `verify-step6` with 
 `make verify-step6` passes when:
 - **Fresh clone:** `make reproduce-fast` passes end to end in a fresh clone of the commit.
 - **Number check:** every result number in this write-up links to a file in `results/` (`scripts/check_writeup.py`).
+- **Summaries:** `docs/slides.html` and `docs/WRITEUP_CONCISE.md` are what the committed results produce (`make summaries-check`; added after Step 6).
 
 ### Deviations from the spec
 - **Scope of the number check:** it covers the result-reporting parts of this file (see How it works), not design parameters or spec targets in the other sections.

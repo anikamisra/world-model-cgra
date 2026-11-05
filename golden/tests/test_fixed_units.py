@@ -106,3 +106,21 @@ def test_kernel_accumulator_and_requantization():
   assert np.array_equal(it['u'], fixed.sigmoid_fx(it['pre'][2 * P.B:]))
   assert np.array_equal(it['c'], fixed.tanh_fx(np.clip((it['r'] * it['pre'][P.B:2 * P.B] + (1 << 14)) >> 15,
                                                        -32768, 32767)))
+
+
+def test_hw_acc_range_guard():
+  """acc = 2^31 - 2048 is inside Q7.24 [-128, 128) but wraps in the generic kernels' 32-bit rounding add."""
+  B, G = P.B, P.BLOCKS
+  Wq = np.zeros((G, B, 3 * B), np.int64)
+  bq = np.zeros((G, 3 * B), np.int64)
+  xq = np.zeros((1, G, B), np.int64)
+  fixed.check_hw_acc_range(xq, Wq, bq)  # all zero: fine
+  Wq[0, :, 0] = 1024
+  bq[0, 0] = 31
+  xq[0, 0, :] = 32767
+  acc, _ = fixed.accumulate(xq[:, 0], Wq[0], bq[0])
+  assert acc[0, 0] == (1 << 31) - 2048 and acc[0, 0] > fixed.ACC_HW_MAX
+  with pytest.raises(ValueError, match='hardware range'):
+    fixed.check_hw_acc_range(xq, Wq, bq)
+  bq[0, 0] = 29  # acc = 2^31 - 6144: computed exactly
+  fixed.check_hw_acc_range(xq, Wq, bq)

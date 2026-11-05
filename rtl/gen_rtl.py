@@ -31,7 +31,6 @@ import re
 import shutil
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -102,8 +101,7 @@ def ensure_mapped(jobs, specs, reuse, workers):
   todo = [j for j in jobs if not (reuse and (cgramap.WORK / cgramap.job_id(j) / 'testbench.v').is_file())]
   for k in sorted({j['kernel'] for j in todo}):
     cgramap.make_dfg(k, specs['kernels'][k], cgramap.WORK / 'dfg' / k / 'graph_loop.dot')
-  with ProcessPoolExecutor(max_workers=max(1, workers)) as ex:
-    rows = list(ex.map(cgramap.run_job, todo, [specs] * len(todo)))
+  rows = cgramap.run_jobs(todo, specs, workers)
   bad = [r for r in rows if r['status'] != 'mapped']
   assert not bad, f'mapping failed: {bad}'
 
@@ -122,11 +120,16 @@ def generate(arch, specs, root=OUT):
   pin_of = {k: io_inputs(work[k] / 'mapping.dot') for k in kernels}  # pin -> input name
 
   runs = schedule.runs(specs['schedules'][arch])
+  # Dummy iterations and drain tails store outside a run's outputs (at II 1 past the end of its scratch
+  # slot): no later run may read such bytes before they are rewritten.
+  schedule.check_drain_tails(runs, ii, tail_cycles)
   table = []
   for r in runs:
     k = r['kernel']
     unknown = [op for op in pin_of[k].values() if op not in r['args']]
     assert not unknown, f'{arch} {k}: mapping has inputs the schedule does not set: {unknown}'
+    unmapped = [a for a in r['args'] if a not in pin_of[k].values()]
+    assert not unmapped, f'{arch} {k}: schedule sets inputs the mapping does not have: {unmapped}'
     table.append(dict(kernel=kernels.index(k), io=[r['args'].get(pin_of[k].get(p), 0) for p in pins],
                       drain=r['drain'], tail=tail_cycles(ii[k])))
 

@@ -1,15 +1,37 @@
 # DreamerV3 RSSM GRU step on a CGRA: write-up
 
-Living document. Each step's PR adds or updates its own section. The spec is `docs/RSSM_team_plan.md`, and every number below comes from a file under `results/`.
+The spec is `docs/RSSM_team_plan.md` (approved changes in §10). Every result number below comes from a file under `results/`, written by a committed script; `scripts/check_writeup.py` checks that each one cites its file (Step 6).
 
-- **Overview:** to be completed in Step 6.
+- [Overview](#overview)
 - Step 0: Environment, scaffolding, toolchain proof
 - Step 1: Golden model and numerics
 - Step 2: Workload, vectors, accuracy report, baselines
 - Step 3: CGRA kernels and mapping
 - Step 4: RTL integration
 - Step 5: Verification and evaluation
-- Step 6: Write-up and one-command reproduction (pending)
+- Step 6: Write-up and one-command reproduction
+- [Known limitations](#known-limitations), [Future work](#future-work), [Troubleshooting](#troubleshooting)
+
+## Overview
+**Goal.** DreamerV3's world model runs one recurrent step for every imagined or observed time step. At its core is the RSSM's GRU update of the deterministic state h: eight independent 64×64 blocks (size1m preset). The project takes that block step from the trained model down to a coarse-grained reconfigurable array (CGRA). It compares a generic CGRA, CGRA-ME's built-in HyCUBE, with one specialized for this workload (`gru`). Each array is mapped by CGRA-ME 2.0.1 and checked bit for bit against a fixed-point golden model in simulation of the generated RTL.
+
+**Pipeline** (one PR per step):
+- **Step 0:** the toolchain.
+- **Step 1:** the fixed-point golden model (int16 with 32-bit accumulators, piecewise-linear tanh/sigmoid).
+- **Step 2:** DreamerV3 trained on walker-walk, with real vectors dumped from it.
+- **Step 3:** C kernels, mappings and an analytical model.
+- **Step 4:** a `gru_block` RTL module per array around CGRA-ME's own array.
+- **Step 5:** regression, cycles, synthesis and comparisons.
+- **Step 6:** this write-up and `make reproduce-fast`.
+
+**Results:**
+- **Workload** (`results/step2/train_curve.md`, `accuracy.md`): the trained agent's mean training-episode return rises from 36.7 to 969.1 (first and last 10 episodes, checkpoint at env step 1,083,520). The fixed-point step is within 0.00102 of float after one step (target 2⁻⁹). Over 15-step closed-loop rollouts the median rollout error is 0.00657 and the worst 0.0236 (targets 2⁻⁶ and 2⁻⁵, spec §10 change 8).
+- **Correctness** (`results/step3/native_check.md`, `results/step5/regression.md`, `regression_8blocks_gru4.md`): the C kernels are bit-exact with the golden model natively. The RTL of all three arrays is bit-exact on every committed vector file and all 8 blocks: 169,984 h words per array, 0 mismatches.
+- **Cycles per block step** (`results/step5/cycles.md`): HyCUBE 4×4 48,235, HyCUBE 8×8 65,791, gru 4×4 19,413. Loading configurations through CGRA-ME's 1-bit scan chain takes 68.2%, 78.2% and 54.0% of those.
+- **Area and time** (`results/step5/summary.md`, `synth.md`): the same-size specialized array takes 2.47× fewer cycles per block step than HyCUBE 4×4 when the host transfers are included (19,541 against 48,363), with 186,895 against 170,912 µm² of Nangate45 cells. Its fused multiply-add lengthens the slowest PE path (3535 against 2311 ps), so area × time is 0.68 of HyCUBE 4×4's, where area × cycles is 0.44.
+- **Reference platforms** (different platform, `results/step5/summary.md`): one array at its clock bound needs at least 69.1 µs per block step (gru 4×4), against 9.57 µs on the server CPU and 37.8 µs on the H100 at batch 1. The CGRA's case would rest on area and energy, and energy is not measured.
+
+**Reproduce:** `make setup` once, then `make reproduce-fast`. This runs a setup check and `verify-step0` … `verify-step5` from committed inputs, with no training and no network (Step 6, `results/step6/reproduce_fast.md`).
 
 ---
 
@@ -30,6 +52,8 @@ The project runs on macOS (Apple Silicon) and Linux, in two layers. Since Step 2
 - **What the patch does:**
   1. It fixes CGRA-ME's ASHR Verilog, which was a logical shift.
   2. It lets CMake find current Gurobi libraries.
+
+  Later steps add to it: Step 3 (the `distributeConstants` fix, the custom opcodes, the `gru` generator) and Step 6 (an ILPMapper fix, see Step 6).
 - **Tool versions and architectures:** see `results/step0/env.txt`.
 
 ### Files added
@@ -80,20 +104,22 @@ DreamerV3 smoke (`results/step0/dreamer_smoke.md`):
 | --- | --- |
 | Exit code 0 in under 600 s, checkpoint saved, losses and scores logged | PASS (wall time and step counts in `results/step0/dreamer_smoke.json`) |
 
-CGRA-ME smoke (`results/step0/cgrame_smoke.md`): `mac` on `adres` 4×4 with ClusteredMapper.
+CGRA-ME smoke (`results/step0/cgrame_smoke.md`): `mac` on `adres` 4×4, rerun in Step 6 with the Gurobi license mounted since Step 3.
 
-| II | Mapped | Verilator, don't-care=0 | Verilator, don't-care=1 | Icarus, raw X (info) |
-| --- | --- | --- | --- | --- |
-| 1 | yes | PASS | PASS | PASS |
-| 2 | yes | PASS | PASS | FAIL (X-pessimism from don't-care bits) |
+| Mapper | II | Mapped | Verilator, don't-care=0 | Verilator, don't-care=1 | Icarus, raw X (info) |
+| --- | --- | --- | --- | --- | --- |
+| ClusteredMapper | 1 | yes | PASS | PASS | PASS |
+| ClusteredMapper | 2 | yes | PASS | PASS | FAIL (X-pessimism from don't-care bits) |
+| ILPMapper | 1 | yes | PASS | PASS | FAIL (timed out) |
+| ILPMapper | 2 | yes | PASS | PASS | FAIL |
 
-Bitstream lengths, latencies and mapping times are in `results/step0/cgrame_smoke.json`. ILPMapper rows are skipped until a Gurobi license is mounted.
+Bitstream lengths, latencies, mapping times and the fill transient are in `results/step0/cgrame_smoke.json`. ILPMapper runs in its topological-order mode with this project's fix (Step 6); without a Gurobi license its rows are skipped.
 
 **Key CGRA-ME findings** (details and source references in `results/step0/cgrame_capabilities.md`):
 - **Missing ops:** no signed compare and no select in standard PEs. clang `-O3` turns branch-free saturation into `select`/`llvm.abs`, which CGRA-ME rejects, so Step 3 uses an InstCombine-free pipeline (`results/step0/probes/ir_probe.json`).
 - **ASHR bug:** CGRA-ME's ASHR is a logical shift, which our patch fixes (`results/step0/probes/ashr_probe.json`).
 - **Loop structure:** only innermost single-block loops are mapped, and loop-carried registers start at 0.
-- **Fill transient:** pipeline fill can repeat an iteration. Step 3 kernels therefore use zero-padded iteration spaces.
+- **Fill transient** (`results/step0/cgrame_smoke.md`): while the pipeline fills, the loads read word 0 (their address registers' reset value) and iteration 0 can be counted twice. At II 1 the first steady-state output holds iteration 0 twice plus two products of word 0; at II 2 (ClusteredMapper), once each. Step 3 kernels therefore use dummy iterations and zero-padded iteration spaces. (Step 0 first reported only "iteration 0 counted twice", from a harness that took stray writes during configuration; corrected in Step 6.)
 
 ### Rerun from a fresh clone
 ```sh
@@ -108,7 +134,7 @@ git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd worl
 make setup          # venv, wmcgra-hw image, CGRA-ME build
 make verify-step0
 ```
-Expected output ends with `verify-step0: PASS`. Wall times of both targets, last measured on a cluster node (16 CPUs), are in `results/step0/runtime.json`. In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
+Expected output ends with `verify-step0: PASS`. It took 205 s on a cluster node with 16 CPUs when the ILPMapper smoke rows were skipped (`results/step0/runtime.json`, which also has `make setup`'s time). With a Gurobi license they run, and it takes 410 s (`results/step6/reproduce_fast.md`). In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
 
 ### Pass criteria
 - `check_env.sh` passes, on the host and in the container.
@@ -122,7 +148,7 @@ These are recorded in `docs/RSSM_team_plan.md` §10.
 - **Hardware toolchain in Docker:** it runs in the `wmcgra-hw` image instead of Homebrew, so the project also runs on Linux.
 - **CGRA-ME location:** `CGRA_ME_ROOT` defaults to the folder next to the repo.
 - **Testbench check:** "the testbench passes" means our cocotb harness around CGRA-ME's generated configurator. CGRA-ME doesn't generate a self-checking testbench.
-- **ILPMapper:** not exercised yet; it needs a Gurobi WLS license to be mounted.
+- **ILPMapper:** not exercised in Step 0, because there was no Gurobi license. With the WLS license mounted since Step 3, its smoke rows run (change 5); they pass since Step 6's fix (see Step 6).
 
 ---
 
@@ -140,7 +166,7 @@ The C kernel (Step 3) and the RTL (Steps 4–5) must match `golden/fixed.py` bit
 | Path | Purpose |
 | --- | --- |
 | `params/gru_params.yaml` | Single source of truth: B, blocks, Q formats, tanh segmentation, host address map |
-| `params/gen_params.py` | Generates `golden/params.py` and `rtl/gru_params_pkg.sv`; `--check` fails if they are stale |
+| `params/gen_params.py` | Generates `golden/params.py` and `rtl/gru_params_pkg.sv` (and, since Step 3, `cgra/kernels/gru_params.h`); `--check` fails if they are stale |
 | `golden/float_ref.py` | `gru_block_step(x, h, W, b)`: rssm.py lines 152–158 in float32 |
 | `golden/host.py` | `host_f32`: float32 port of rssm.py lines 136–151; `core_step`: the whole `_core` for all 8 blocks |
 | `golden/fixed.py` | Integer model: `rnd_shift`, `sat`, `quantize`, `tanh_fx`, `sigmoid_fx`, `kernel_fx`, `rollout_fx` |
@@ -190,14 +216,14 @@ From `results/step1/numerics.md` (all values machine-written):
 
 The measured values are in `results/step1/numerics.md`.
 
-**Observation.** `tanh_fx` is non-decreasing except for two 1-LSB dips per sign. They sit at the boundaries after segments 68 and 74, where base and slope (rounded independently, as §3.1 specifies) put the end of a segment 1 LSB above the next base. `sigmoid_fx` inherits them. This is a property of the frozen table and doesn't affect the error bounds. The test asserts that the dips are at most 1 LSB and occur only at segment boundaries.
+**Observation** (`results/step1/numerics.md`). `tanh_fx` is non-decreasing except for two 1-LSB dips per sign. They sit at the boundaries after segments 68 and 74, where base and slope (rounded independently, as §3.1 specifies) put the end of a segment 1 LSB above the next base. `sigmoid_fx` inherits them. This is a property of the frozen table and doesn't affect the error bounds. The test asserts that the dips are at most 1 LSB and occur only at segment boundaries.
 
 ### Rerun from a fresh clone
 ```sh
 make setup           # once (see Step 0)
 make verify-step1    # gen_params --check, pytest golden/tests, numerics report
 ```
-Expected output ends with `verify-step1: PASS`. Wall time is recorded in `results/step1/runtime.json`. Optional: `python -m golden.npz2hex VECTOR.npz OUT_DIR [--params CORE.npz]` writes RTL vectors for a vector file.
+Expected output ends with `verify-step1: PASS`, after about 4 s (`results/step1/runtime.json`). Optional: `python -m golden.npz2hex VECTOR.npz OUT_DIR [--params CORE.npz]` writes RTL vectors for a vector file.
 
 ### Pass criteria (spec §6 Step 1)
 - `test_vs_dreamer.py`: `host.core_step` equals `RSSM._core` within 1e-5 on all 8 blocks. RSSM is instantiated through ninjax with size1m values, float32 compute, random init and inputs. Swapping two gates must break the match.
@@ -263,7 +289,7 @@ From this step on, the committed results come from a Linux GPU server, a SLURM c
 - Four random posterior states per episode start 15-step imagination rollouts with the trained policy (`RSSM.imagine`, the body of the training-time scan): `imagine` files (T = 15).
 - Every file carries its own W and b (spec §3.3) plus `preset`, `commit`, `task`, `seed`, `checkpoint_sha256`.
 
-**Directed vectors** (`directed_vectors.py`): saturated pre-activations (±16), update gate near 0 and near 1, all-zero h, extreme representable values, x = −16, and a 15-step random walk. They carry their own W, b, x and h and need no host model.
+**Directed vectors** (`directed_vectors.py`, run by `workload/generate_step2.sh` with the rest of Step 2): saturated pre-activations (±16), update gate near 0 and near 1, all-zero h, extreme representable values, x = −16, and a 15-step random walk. They carry their own W, b, x and h and need no host model.
 
 **Checks.**
 - The range summary takes the largest magnitudes of x, W, b (with the −1 folded) and of every running accumulator partial sum (bias first, then each product), in float64 and in exact integers.
@@ -281,17 +307,19 @@ From this step on, the committed results come from a Linux GPU server, a SLURM c
 | Checkpoint env step (params and vectors) | 1,083,520 | `train_curve.md`, `vectors/MANIFEST.md` |
 | Mean training-episode return, first 10 / last 10 episodes | 36.7 / 969.1 | `train_curve.md` |
 
-**Vector set** (`vectors/MANIFEST.md`): 20 `imagine` files (300 steps), 10 `observe` files (10 steps) and 8 `directed` files (22 steps), 16,001,124 bytes in total against the 25 MB budget. Every real file comes from checkpoint `257f228b…`.
+**Vector set** (`results/step2/vector_set.md`, from `vectors/MANIFEST.md`): 20 `imagine` files (300 steps), 10 `observe` files (10 steps) and 8 `directed` files (22 steps), 16,001,124 bytes in total against the 25 MB budget. Every real file comes from checkpoint `257f228b…`.
 
 **Range summary** (`results/step2/range_summary.md`, real data: 310 steps × 8 blocks). No §3.1 trigger fires:
 
 | Quantity | Max magnitude | Trigger |
 | --- | --- | --- |
-| x | 9.6635 | ≥ 16 |
+| x: float dump / closed loop (Q4.11) | 9.6635 / 9.6641 | ≥ 16 |
 | W | 2.5714 | ≥ 4 |
 | b, −1 folded | 1.1213 | ≥ 4 |
-| Accumulator partial sum | 20.2677 | ≥ 128 |
-| Gate pre-activation (reported) | 21.2079 | none; Q4.11 saturates it at 16 |
+| Accumulator partial sum: dumped x (float, fixed) / closed-loop x (fixed) | 20.2677, 20.2674 / 20.2821 | ≥ 128 |
+| Gate pre-activation (float dump: checkpoint bias, the update gate before its −1) | 21.2079 | none; Q4.11 saturates it at 16 |
+
+The closed-loop x is the one the RTL is driven with (§3.2: the host model on the fixed-point h).
 
 **Accuracy** (`results/step2/accuracy.md`). All checks pass:
 
@@ -309,7 +337,7 @@ From this step on, the committed results come from a Linux GPU server, a SLURM c
 - Quantizing only the weights to Q2.13 already gives 0.0155.
 - The spec kernel (rung F5, equal to `golden.fixed` bit for bit) gives 0.0236.
 
-Neither spec fallback helps. 256 tanh segments gives a worst rollout of 0.0328, and Q1.14 weights are ruled out because max |W| = 2.5714. 24-bit Q2.21 weights still give 0.0169. The medians grow smoothly with each quantization (0.0003 → 0.0066), while the worst case jumps around between rungs. A few rollouts amplify any small perturbation over 15 steps. The approved target therefore bounds the median by 2⁻⁶ and every rollout by 2⁻⁵.
+Neither spec fallback helps (`accuracy_ablation.md`). 256 tanh segments gives a worst rollout of 0.0328, and Q1.14 weights are ruled out because max |W| = 2.5714. 24-bit Q2.21 weights still give 0.0169. The medians grow smoothly with each quantization (0.0003 → 0.0066), while the worst case jumps around between rungs. A few rollouts amplify any small perturbation over 15 steps. The approved target therefore bounds the median by 2⁻⁶ and every rollout by 2⁻⁵.
 
 **Determinism fix.** The first closed-loop numbers changed with the OpenBLAS thread count on the same machine. `golden/host.py` and `golden/float_ref.py` now accumulate their float32 matrix products in a fixed order (spec §3.2), and Step 1 still passes (`results/step1/numerics.md`). The results above come from a Xeon Platinum 8468 compute node. With the fix, rerunning `workload/accuracy_report.py` on the login node (Xeon E5-2680 v3, AVX2 only) gives an identical `accuracy.json` apart from the machine name. A different CPU or NumPy build could still round `exp` or `tanh` differently, and a 15-step rollout would amplify that.
 
@@ -322,7 +350,7 @@ Neither spec fallback helps. 256 tanh segments gives a worst rollout of 0.0328, 
 | H100 (CUDA) | block step | 37.8 | 46.1 | 0.045 |
 | H100 (CUDA) | full `_core` | 81.9 | 157.1 | 0.153 |
 
-At batch 1 the per-call times are dominated by dispatch overhead, so they set the acting-latency reference. The batch-1,024 per-sample times are the imagination-throughput reference. Step 5 compares the CGRA with both, labelled as a different platform.
+At batch 1 the per-call times (`baseline.md`) are dominated by dispatch overhead, so they set the acting-latency reference. The batch-1,024 per-sample times are the imagination-throughput reference. Step 5 compares the CGRA with both, labelled as a different platform.
 
 ### Rerun from a fresh clone
 ```sh
@@ -376,7 +404,7 @@ Step 3 turns the fixed-point GRU block step (spec §3.1) into C that CGRA-ME 2.0
 | `cgra/ops/gen_ops.py`, `cgra/ops/wmcgra_ops.inc`, `tb/ops/check_ops.py` | The custom FU ops `act16` and `rsat16` (Verilog and CGRA-ME op entries) and their check → `results/step3/ops_check.{json,md}` |
 | `cgra/ops/gen_sched.py`, `cgra/sched/gru_supported_ops.dot` | ClusteredMapper's op-latency model for `gru` (HyCUBE's plus the custom ops) |
 | `cgra/lower_ops.py` | Lowers the custom-op markers in a kernel's DFG to `act16` / `rsat16` |
-| `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator |
+| `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator (and, since Step 6, an ILPMapper fix) |
 | `cgra/map.py`, `cgra/mappings.yaml` | Mapping driver and job list → `results/step3/mapping.{csv,md}`, `results/step3/dfg/` |
 | `cgra/attempts.yaml`, `cgra/attempts_ilp.yaml` | Configurations tried but not required to map → `results/step3/attempts.{csv,md}`, `results/step3/attempts_ilp.{csv,md}` |
 | `tb/cgra_kernel/` | Functional testbench of one mapped kernel: configurator, array, region-typed RAM, cocotb on Verilator |
@@ -387,6 +415,7 @@ Step 3 turns the fixed-point GRU block step (spec §3.1) into C that CGRA-ME 2.0
 ### How it works
 **Kernel C.** CGRA-ME maps one innermost loop with no branches, so the kernels follow rules found while mapping (`cgra/kernels/gru_kernel.h`):
 - **Addresses:** memory is a byte-addressed array, accessed through integer addresses (`LD16`, `LD32`, `ST16`, `ST32`) from the fixed memory map in `params/gru_params.yaml`. Array indexing would cost a multiply and an add per access.
+- **32-bit rounding:** `RND` adds half an LSB in 32 bits, so the generic kernels round the accumulator exactly only up to 2³¹ − 2¹² − 1, just short of the Q7.24 bound of 128. `golden/npz2hex.py` and `cgra/native_check.py` refuse a vector beyond that (`golden.fixed.check_hw_acc_range`). gru's `rsat16` rounds in 33 bits.
 - **No branches:** min, max and saturation are branch-free (`MIN_C`, `MAX_C`, `SAT16`); constants are subtracted as `v + (-c)`, because HyCUBE's latency model has no const→sub edge.
 - **Recurrences:** ClusteredMapper's scheduler only handles single-op loop-carried recurrences (`s += ...`). So the MAC keeps three running sums S_g that are never reset and stores them every iteration. Each gate pre-activation is the 32-bit wraparound difference S_g[j+1] − S_g[j], which is exact.
 - **No trip count:** a CGRA-ME array has no loop exit, and its pipeline fill can issue the first iteration twice. So every kernel starts with a dummy iteration (the MAC with one dummy block), and writes past the end land in padded regions. The testbench stops at the first store to a drain-marker address.
@@ -418,15 +447,15 @@ ClusteredMapper's clustering (TMPack) does not support heterogeneous PEs, so the
 - **Configuration:** CGRA-ME's generated `CGRA_configurator` shifts the generated bitstream into the array's scan chain.
 - **Memory:** a byte-addressed RAM sits behind every memory port, with 32-bit words in the running-sum region and sign-extended 16-bit values elsewhere.
 - **Inputs:** each kernel's IO-pin inputs are driven with the test case's base addresses.
-- **Check:** the array is released, runs until the first drain-marker store, and drains. The checked outputs (accumulator differences, scratch slot, rc or h) are then compared bit for bit with the native kernel run on the same memory image. The image is block 0, step 0 of the first committed `imagine` vector, with the preceding kernels of the schedule run natively.
+- **Check:** the array is released, runs until the first drain-marker store, and drains. The checked outputs (accumulator differences, scratch slot, rc or h) are then compared bit for bit with the native kernel run on the same memory image. The image is block 0, step 0 of the first committed `imagine` vector, with the preceding kernels of the schedule run natively. Nothing saturates on that image; the saturating paths are checked in Step 5, where the directed vectors run through the whole block on every array.
 - **Simulation fixes:** three are needed to simulate CGRA-ME's RTL faithfully:
   - **Don't-care bits:** CGRA-ME's don't-care configuration bits are pinned to 0, because its mappings rely on unused selects being 0.
   - **Write gating:** the RAM accepts writes only while the array is enabled. The memory ports' write requests are configuration bits, so they toggle while the bitstream shifts in.
   - **Configuration hold:** the simulated copy of the array holds every configuration cell's output at 0 while the array is in reset. Intermediate scan-chain states close crossbar routing rings, which never settle in a zero-delay simulation (Verilator: "Active region did not converge"). A memory system around the array (Step 4) must gate writes the same way.
 
 **Analytical model** (`eval/analytical_model.py`), per array, from the schedules in `cgra/mappings.yaml` and the II and bitstream size in `mapping.csv`:
-- **Block step:** the sum over the schedule's kernel runs of II × trip count, plus one serial scan-chain load (1 bit per cycle) of the bitstream at each change of kernel.
-- **Full step and rollout:** a full step is 8 block runs on one array (spec §3.4). A rollout is 15 steps, with the configurations reloaded every block.
+- **Block step:** the sum over the schedule's kernel runs of II × trip count, plus, at each change of kernel, one serial load (1 bit per cycle) of the array's whole scan chain, its length taken from `rtl/generated/<arch>/manifest.json` (Step 4 review; before it, each kernel's own bitstream).
+- **Full step and rollout:** a full step is 8 block runs, one per array instance with its block's weights resident (spec §3.4), so it is 8 × the block step. A rollout is 15 steps, with the configurations reloaded every block step.
 - **size12m projection:** B = 256 with the same kernels and IIs. W (384 KB per block) no longer fits on-array and is streamed at 1 word per cycle, so a MAC iteration costs max(II, W words per iteration).
 - **Measured cycles:** the testbench-measured cycles of each run are summed alongside the II × trip count, to show the pipeline fill.
 
@@ -480,14 +509,14 @@ Against HyCUBE 4×4, the same-size specialized array is 1.64× faster per full s
 - **Homogeneous `gru4h`** (every PE with the MAC and activation units): the 3-accumulator MAC maps at II 2 and passes, with a 2722-bit bitstream against gru 4×4's 2330.
 
 **ILP mappers** (`results/step3/attempts_ilp.md`, Gurobi WLS, 600 s each, at the ClusteredMapper's II):
-- **ILPHeuristicMapper:** maps `gru_mac1` at II 1 on both HyCUBEs, and both testbenches pass. It also maps GEMV, FIR and ATAX on both HyCUBEs, and GEMV and ATAX on gru 4×4. It fails on every other GRU kernel, and on FIR on gru 4×4.
-- **ILPMapper (exact):** maps GEMV and ATAX on HyCUBE 4×4, and times out on `gru_mac1` and FIR.
+- **ILPHeuristicMapper:** maps `gru_mac1` at II 1 on both HyCUBEs, and both testbenches pass. It also maps GEMV, FIR and ATAX on all three arrays. It fails on every other GRU kernel.
+- **ILPMapper (exact,** in topological-order mode with the Step 6 fix**):** maps GEMV on HyCUBE 4×4, and times out on `gru_mac1`, FIR and ATAX.
 - **Overall:** neither ILP mapper maps a GRU kernel that ClusteredMapper does not.
 
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0): venv, wmcgra-hw image, CGRA-ME build with cgra/cgra-me.patch
-make verify-step3      # 580 s on a 16-core node (results/step3/runtime.json)
+make verify-step3      # 603 s on a 16-core node (results/step3/runtime.json)
 ```
 Expected output ends with `verify-step3: PASS`. It needs no network: without a Gurobi license, the ILP rows are skipped with a notice (change 5). After changing `cgra/archs/`, `cgra/ops/` or the patch, rebuild CGRA-ME with `make setup-cgrame`.
 
@@ -498,7 +527,7 @@ scripts/hw.sh python3 cgra/map.py --jobs-file cgra/attempts.yaml       # results
 scripts/hw.sh python3 cgra/map.py --jobs-file cgra/attempts_ilp.yaml   # results/step3/attempts_ilp.{csv,md} (Gurobi license)
 .venv/bin/python eval/analytical_model.py                              # results/step3/analytical.{json,md}
 ```
-Each attempts file takes up to about 25 minutes on 16 cores, because failing mappings run to their 600 s timeout.
+The attempts files take much longer than the listed mappings: many of their mappings run to the 600 s timeout (map times in `results/step3/attempts.md` and `attempts_ilp.md`).
 
 ### Pass criteria (spec §6 Step 3)
 `make verify-step3` passes when:
@@ -556,13 +585,14 @@ A controller loads each kernel's configuration through CGRA-ME's scan chain and 
 - **Contexts:** takes CGRA-ME's Verilog at CONTEXTS = the schedule's largest II (HyCUBE 4×4: 5, HyCUBE 8×8: 2, gru 4×4: 3).
 - **Bitstreams:** maps every scheduled kernel with its listed Step 3 job and re-packs its bitstream to that array's scan chain, cell by cell. The mapping's II contexts are kept, the unused contexts are zero, and `ContextsUsed` = II − 1 is added (II 1 bitstreams have no such cell).
 - **Run table:** writes, per run, the kernel, its IO-pin input values (the micro-kernels' base addresses, from `cgra/schedule.py` and the mapping's pin assignment), its drain-marker address and its tail.
+- **Drain-tail check:** a kernel's dummy iteration and drain tail store outside its outputs; at II 1 the tail runs past the end of its scratch slot into the next. `cgra/schedule.py` `check_drain_tails` walks two block steps of the schedule and fails if any run reads such a byte before a real output has rewritten it, or if h holds one when the host reads it.
 
 `rtl/check_shared_array.py` runs every kernel's Step 3 testbench on the shared array with its re-packed bitstream. Each still passes, with the same cycle count.
 
 **Scratchpad** (`rtl/gru_scratchpad.sv`): the byte-addressed memory map of the Step 3 kernels.
 - **Access widths:** CGRA-ME's memory ports carry no access width, so the running-sum region holds 32-bit words and every other region sign-extended 16-bit values, as in the Step 3 testbench RAM. The storage is 16-bit words over every region and its pads.
 - **Ports:** each array memory port reads every cycle (data the next cycle) and writes only while the array runs (change 14).
-- **Host port:** translates a §3.4 word address into the kernels' byte address of the same value. Host accesses are ignored while `busy` is high.
+- **Host port:** translates a §3.4 word address into the kernels' byte address of the same value. Host writes are ignored while `busy` is high; reads return the current contents. Addresses past the map read 0 and are not written.
 
 **Controller** (`rtl/gru_block.sv`), for each run of the table:
 1. **Load:** unless the run's kernel is already the configuration in the array, its bitstream is shifted into CGRA-ME's scan chain, one bit per cycle on a glitch-free gated `Config_Clock`, while the array is held in reset. CGRA-ME's configuration interface is used as generated (Step 3 review).
@@ -574,7 +604,7 @@ A configuration persists across steps, so a step whose first kernel is the one l
 
 **Simulation and lint:**
 - **Simulation:** the array is simulated from a copy of `cgrame.v` whose configuration cells output 0 during reset (change 14).
-- **Lint:** `rtl/lint.vlt` waives seven rules in CGRA-ME's generated `cgrame.v` only, each justified in the file (template ports and parameters, an unused register's initializer, multi-module files, unnamed generate blocks, the crossbars' structural loops). The hand-written and generated wrapper files are lint-clean.
+- **Lint:** `rtl/lint.vlt` waives seven rules in CGRA-ME's generated `cgrame.v` only, each justified in the file (template ports and parameters, an unused register's initializer, multi-module files, unnamed generate blocks, the crossbars' structural loops). Our own files are lint-clean apart from three inline waivers, listed in `rtl/lint.vlt`: two array outputs no mapping uses (`gru_block.sv`) and the unused parameters of the two constants packages.
 - **`act16` fix:** lint found an implicit 16→32-bit extension in the `act16` unit's Verilog (`cgra/ops/gen_ops.py`). It is now explicit; the result is unchanged (`results/step3/ops_check.md`).
 
 ### Results
@@ -586,7 +616,7 @@ A configuration persists across steps, so a step whose first kernel is the one l
 | HyCUBE 8×8 | 2 | 8577 | `gru_mac1` (1), `gru_pre` (1), `gru_act` (2), `gru_rc` (1), `gru_blend` (2) |
 | gru 4×4 | 3 | 3494 | `gru_mac` (2), `gru_gate_r_x` (3), `gru_gate_h_x` (2) |
 
-**Lint** (`results/step4/lint.md`): 0 warnings on every array with the waivers of `rtl/lint.vlt`. All waived warnings are in CGRA-ME's generated `cgrame.v`.
+**Lint** (`results/step4/lint.md`): 0 warnings on every array with the waivers of `rtl/lint.vlt`. All warnings it waives are in CGRA-ME's generated `cgrame.v`.
 
 **Smoke test** (`results/step4/smoke.md`): `gru_block` is bit-exact on every array (`vectors/size1m/directed/0_random_walk.npz`, block 0, one step, 64 h words, 0 mismatches). Cycles from `start` to `done`, including the configuration loads (Step 5 measures and compares them with the analytical model):
 
@@ -596,24 +626,27 @@ A configuration persists across steps, so a step whose first kernel is the one l
 | HyCUBE 8×8 | 65791 |
 | gru 4×4 | 19413 |
 
+**Host protocol** (`results/step4/protocol.md`, `tb/gru_block/test_protocol.py`, on `0_random_walk.npz`, block 0): every check passes on every array. A second `start` and host writes to h and W while `busy` is high are ignored, and that step is bit-exact in the regression's cycle count. `done` is a one-cycle pulse. A reset during the first configuration load returns to idle without touching h, and a fresh `start` then completes the step bit-exact, again in the regression's cycle count. Addresses past the map read 0 and do not alias into it.
+
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0); after changing cgra/ops/ or the patch: make setup-cgrame
-make verify-step4      # 656 s on a 16-core node (results/step4/runtime.json)
+make verify-step4      # 732 s on a 16-core node (results/step4/runtime.json)
 ```
-Expected output ends with `verify-step4: PASS`. `rtl/gen_rtl.py --check` re-maps every scheduled kernel; the slowest takes about 9 minutes. To regenerate `rtl/generated/` after changing a mapping: `scripts/hw.sh python3 rtl/gen_rtl.py`.
+Expected output ends with `verify-step4: PASS`. `rtl/gen_rtl.py --check` re-maps every scheduled kernel; the slowest, `gru_gate_h_x` on gru 4×4, takes about 540 s (map time in `results/step3/mapping.md`). To regenerate `rtl/generated/` after changing a mapping: `scripts/hw.sh python3 rtl/gen_rtl.py`.
 
 ### Pass criteria (spec §6 Step 4)
 `make verify-step4` passes when:
-- **Generated files:** the generated parameter files are up to date, and `rtl/generated/` is what `rtl/gen_rtl.py` writes from the listed mappings.
+- **Generated files:** the generated parameter files are up to date, and `rtl/generated/` is what `rtl/gen_rtl.py` writes from the listed mappings (whose schedules pass the drain-tail check).
 - **Lint:** `verilator --lint-only -Wall` is clean for every array, with only the waivers listed and justified in `rtl/lint.vlt`.
 - **Shared array:** every scheduled kernel's Step 3 testbench passes on the shared array, with the same kernel cycles as in Step 3.
 - **Smoke test:** bit-exact on every array (one directed vector, one step, block 0).
+- **Host protocol:** every edge-case check of `tb/gru_block/test_protocol.py` passes on every array (added in the final audit).
 
 ### Deviations from the spec
 The Step 3 review approvals are recorded in `docs/RSSM_team_plan.md` §10 (changes 11–14). Proposed in the Step 4 PR:
 - **Arrays:** `gru_block` is built for all three arrays: HyCUBE 4×4 and 8×8 (the generic baseline has two sizes) and gru 4×4. The spec says "both arrays".
-- **One array per architecture:** CGRA-ME's array is generated with CONTEXTS = the schedule's largest II, and smaller-II kernels run with `ContextsUsed` = II − 1. Every configuration load therefore shifts the whole chain: 5483 bits on HyCUBE 4×4, 8577 on HyCUBE 8×8 and 3494 on gru 4×4. Step 3's analytical model counted each kernel's own bitstream, for example 1097 bits for `gru_mac1` on HyCUBE 4×4.
+- **One array per architecture:** CGRA-ME's array is generated with CONTEXTS = the schedule's largest II, and smaller-II kernels run with `ContextsUsed` = II − 1. Every configuration load therefore shifts the whole chain: 5483 bits on HyCUBE 4×4, 8577 on HyCUBE 8×8 and 3494 on gru 4×4 (`results/step4/shared_array.md`). Step 3's analytical model first counted each kernel's own bitstream, for example 1097 bits for `gru_mac1` on HyCUBE 4×4 (`results/step3/mapping.csv`); since the Step 4 review it charges the whole chain.
 - **Sequencing:** the spec's controller "sequences the MAC and gating phases over j". With CGRA-ME a kernel loops over its whole iteration space by itself. So the controller sequences kernel runs, and detects each run's end by its drain-marker store plus a fixed tail.
 - **Scratchpad ports:** CGRA-ME's memory model lets every memory port reach the whole memory in every cycle. The scratchpad is therefore a behavioural multi-ported memory: 4 array ports plus the host on HyCUBE 4×4, and 8 plus the host on the other two.
 - **Parameter B:** fixed by the generated configurations; any other value is an elaboration error.
@@ -663,13 +696,13 @@ To be readable by Yosys 0.33, the RTL keeps to the SystemVerilog subset it reads
 
 **Cycles** (`results/step5/cycles.md`), per block step:
 
-| Array | RTL: start to done | Model: kernel + config | RTL / model | RTL with host transfers | Full step (8 blocks) | 15-step rollout |
+| Array | RTL: start to done | Model: kernel + config | RTL / model | RTL with host transfers | Full step (8 block runs) | 15-step rollout |
 | --- | --- | --- | --- | --- | --- | --- |
 | HyCUBE 4×4 | 48235 | 14170 + 32898 = 47068 | 1.025 | 48363 | 386904 | 5803560 |
 | HyCUBE 8×8 | 65791 | 13260 + 51462 = 64722 | 1.016 | 65919 | 527352 | 7910280 |
 | gru 4×4 | 19413 | 8645 + 10482 = 19127 | 1.015 | 19541 | 156328 | 2344920 |
 
-The RTL's cycles are accounted for exactly (residual 0): configuration loads (loads × chain bits), plus each run's Step 3 testbench cycles, plus a per-run overhead of II + the drain tail + one stop cycle. The model omits the pipeline fill and the drain tails, so it underestimates the RTL by 1.5–2.5%. Configuration loads take 68.2% (HyCUBE 4×4) and 78.2% (HyCUBE 8×8) of the generic arrays' block step, and 54.0% of gru's (`cycles.md`, `cycles.png`).
+The RTL's cycles are accounted for exactly (residual 0): configuration loads (loads × chain bits), plus each run's Step 3 testbench cycles, plus a per-run overhead of II + the drain tail + one stop cycle. The model omits the pipeline fill and the drain tails, so it underestimates the RTL by 1.5–2.5%. Its configuration term takes the chain length from the RTL's own manifest, so the agreement tests the kernel part of the model, not the configuration part. A full step is 8 block runs, one per array instance (spec §3.4), so its columns are 8 × the block step with host transfers; one instance running the 8 blocks in turn would also reload each block's W, b and h, which is not counted. Configuration loads take 68.2% (HyCUBE 4×4) and 78.2% (HyCUBE 8×8) of the generic arrays' block step, and 54.0% of gru's (`cycles.md`, `cycles.png`).
 
 **Synthesis** (`results/step5/synth.md`, Nangate45, standard cells only):
 
@@ -690,7 +723,7 @@ The RTL's cycles are accounted for exactly (residual 0): configuration loads (lo
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0); includes make setup-pdk (the Nangate45 liberty, needs network once)
-make verify-step5      # 307 s on a 16-core node (results/step5/runtime.json)
+make verify-step5      # 310 s on a 16-core node (results/step5/runtime.json)
 ```
 Expected output ends with `verify-step5: PASS`. It re-runs the block-0 regression, the cycle counts and the synthesis, and checks that `regression.json`, `cycles.csv` and `synth.json` are byte-identical to the committed ones. It then regenerates the plots. The 8-block regression (`results/step5/regression_8blocks_<arch>.md`) runs per array:
 ```sh
@@ -710,3 +743,128 @@ scripts/hw.sh python3 tb/gru_block/run_regression.py --arch gru4 --blocks 0 1 2 
 - **Timing:** without a static timing analyzer, the timing figure is ABC's longest path inside one module, a lower bound on the clock period. Paths that cross several PEs in one cycle are not included.
 - **Power:** not measured, as the spec allows when no power flow is available (Step 5 decision).
 - **RTL style:** the Step 4 RTL was rewritten into the SystemVerilog subset Yosys 0.33 reads: flat vectors, no `import`, no `return`, untyped string parameters, and the configuration memory as its own module. The behavior is unchanged; the Step 4 checks and the regression pass on the rewritten files.
+
+---
+
+## Step 6: Write-up and one-command reproduction
+
+### What and why
+Step 6 makes the project checkable in one command and finishes this write-up: the overview, known limitations, future work and troubleshooting. `make reproduce-fast` re-runs every step's verification from committed inputs. `make verify-step6` checks that it passes in a fresh clone, and that every result number here cites the `results/` file it comes from.
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `scripts/reproduce.sh` | `--fast`: setup check, then `make verify-step0` … `verify-step5`; `--full`: retrain and regenerate everything, then `--fast` (asks first; `--dry-run` prints the plan) |
+| `scripts/reproduce_report.py` | `--fast`'s per-step exit codes and wall times → `results/step6/reproduce_fast.{json,md}` |
+| `scripts/verify_fresh_clone.sh` | `make reproduce-fast` in a fresh clone of the current commit |
+| `scripts/check_writeup.py` | Every result number in this file cites a `results/` file |
+| `results/step2/vector_set.{json,md}`, `results/step1/numerics.md` (new section) | Results that were quoted here but not yet written to `results/`: the vector set's sizes (`workload/manifest.py check`) and the `tanh_fx` monotonicity dips (`golden/numerics.py`) |
+
+### How it works
+- **`make reproduce-fast`** (`scripts/reproduce.sh --fast`): checks that `make setup` has run (the venv, the DreamerV3 submodule, CGRA-ME's source, the hardware image, CGRA-ME's build and the liberty). It then runs `make verify-step0` … `verify-step5` in order and stops at the first failure. `verify-step4` reuses the mappings `verify-step3` has just regenerated and checked, instead of re-mapping the same kernels (`rtl/gen_rtl.py --check --reuse-work`).
+- **`make reproduce-full`** (`--full`):
+  1. retrains DreamerV3 (`workload/train.sh`, 1.1M env steps);
+  2. regenerates the parameters, vectors and Step 2 results (`workload/generate_step2.sh`);
+  3. re-runs every Step 3–5 generator, including the mapping attempts and the 8-block regression;
+  4. runs `--fast`.
+
+  It asks before starting, because it takes hours, and the new files replace the committed ones (the numbers in this write-up then no longer apply).
+- **`make verify-step6`:** runs `scripts/verify_fresh_clone.sh`, then `scripts/check_writeup.py`. The fresh clone is of the current commit. It shares this checkout's setup artifacts, takes DreamerV3 from the local submodule (no network), and runs `make reproduce-fast`.
+- **The number check:** it covers the parts of this file that report results: the Overview, every Results and Rerun section, Findings while verifying, and Known limitations. There, each paragraph, bullet or table with a number must cite a file under `results/` (a table or list may be cited by the paragraph that introduces it). Anywhere in the file, every cited file must exist, and a bare file name must name exactly one file under `results/`. The other sections hold design parameters and spec targets, sourced from `params/gru_params.yaml` and the spec. Step, section and change references, array sizes, versions and names with digits are not counted as numbers.
+
+### Findings while verifying
+Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`. The CGRA-ME smoke test's ILPMapper rows had always been skipped (no Gurobi license until Step 3); now they ran and the II 2 one failed (both pass now, `results/step0/cgrame_smoke.md`). Investigating it turned up two bugs, now fixed:
+- **Smoke harness RAM:** `tb/cgrame_smoke/smoke_top.sv` accepted memory writes while the bitstream shifted in, the bug Step 3 found and fixed in its own testbench (change 14). The stray writes zeroed address 0, which hid half of the fill transient: while the pipeline fills, both loads also read the address registers' reset value (address 0), so the first output holds products of word 0 as well as iteration 0 counted twice. Step 0 had reported only the latter. The RAM now accepts writes only while the array runs, and the smoke test decomposes the first output (`results/step0/cgrame_smoke.md`).
+- **CGRA-ME's ILPMapper:**
+  - **Symptom:** at II 2 the `mac` mapping computed Σ a[k]·b[k−1]. A cycle trace showed the index reaching b's address arithmetic two cycles late.
+  - **Cause:** the mapping's route for it read a register-file output in a cycle where, in CGRA-ME's own model, that output holds the previous iteration's value. The route was disconnected from its source. ILPMapper's default formulation leaves out the constraints that forbid such routes (topological ordering, edge usage). Its topological-order mode adds them but drops multiplexer exclusivity, which yields mappings the bitstream generator rejects.
+  - **Fix:** `cgra/cgra-me.patch` now keeps multiplexer exclusivity in topological-order mode. ILPMapper runs in that mode (`tb/cgrame_smoke/run_smoke.py`, `cgra/mappings.yaml`), and both smoke rows pass. The Step 3 ILP attempts were re-run with it (`results/step3/attempts_ilp.md`). ClusteredMapper, which every listed mapping uses, is unaffected.
+
+**Final audit.** Every step's code was then read against the spec and its edge cases tested. No committed result was wrong, and the fixes below change no fixed-point, RTL, cycle or area result: `make verify-step5` still finds `results/step5/regression.json`, `cycles.csv` and `synth.json` byte-identical.
+- **Accumulator range (Steps 1, 3):** the generic kernels' 32-bit rounding add wraps in the top 2⁻¹² of the Q7.24 range, and the golden model, exact in int64, never checked the 32-bit range. Vectors beyond the range the hardware computes exactly are now refused (Step 3, How it works). The real data peaks at 20.28 of 128 (`results/step2/range_summary.md`).
+- **Range summary (Step 2):** it measured the partial sums on the dumped float x only. It now also measures them on the closed-loop x that drives the RTL, and labels the pre-activation row as the float dump's, with the checkpoint bias (`results/step2/range_summary.md`).
+- **Directed vectors (Step 2):** their float reference fields predated change 8's fixed-order float reference (within the 1e-5 reproduction tolerance), and `workload/generate_step2.sh` never regenerated them. It does now, and they were regenerated. Their x, W, b and h are unchanged, so every fixed-point and RTL result stands (`results/step2/accuracy.md`, `vectors/MANIFEST.md`).
+- **Drain tails (Step 4):** at II 1 a drain tail runs into the next scratch slot. The schedules were safe only because a later run rewrites that slot first; `rtl/gen_rtl.py` now checks it (Step 4, How it works).
+- **Host protocol (Step 4):** the edge cases of §3.4 are now tested on every array (`results/step4/protocol.md`, in `make verify-step4`). The RTL's comment said all host accesses were ignored while busy; only writes are.
+- **Full step (Steps 3, 5):** the write-up and `cycles.md` described the 8 block runs of a step as one array running them in turn, against spec §3.4's one instance per block. Only the labels change (`results/step5/cycles.md`).
+- **`cgra/map.py` (Step 3):** the MRRG cache could race between parallel workers and was never invalidated (it is now per run and written atomically); `--only` wrote DFGs into `results/` and `--check --only` compared nothing; a mapping whose Verilog or bitstream generation failed counted as a success.
+- **Scripts:** `scripts/hw.sh` and `scripts/reproduce.sh` expanded empty arrays under `set -u`, which fails in macOS's bash 3.2; `scripts/setup_pdk.sh` needed GNU `sha256sum`; the Step 0 smoke test could leave Icarus's `vvp` running after a timeout; the Step 0 IR probe's pass condition ignored its own unsupported-op flag; `workload/baseline_timing.py` tried CUDA whenever `nvidia-smi` found a GPU, even without JAX's CUDA plugin.
+- **Checks tightened:** `make verify-step3` checks that `analytical.json` reproduces; the Step 2 ablation compares every step of its fixed-point anchor; the regression testbench checks its vector lengths; `gen_rtl.py` checks the schedule's inputs against the mapping's in both directions; the MAC kernels assert B = 64 at compile time; the number check now also covers this section and requires bare file names to be unique.
+- **Documentation:** the fill transient (above); the inline lint waivers (Step 4); the files `gen_params.py` writes; the training trials' step count (`workload/trial_summary.py`); the toolchain versions the image pins (Known limitations).
+
+### Results
+**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `9a6aa71` (the final audit), and every verify target exits 0 in 1500 s:
+
+| Target | Wall time (s) |
+| --- | --- |
+| `verify-step0` | 397 |
+| `verify-step1` | 4 |
+| `verify-step2` | 10 |
+| `verify-step3` | 592 |
+| `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 184 |
+| `verify-step5` | 313 |
+
+`make verify-step6` takes 1504 s in all (`results/step6/runtime.json`).
+
+**Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, every cited file exists, and every bare file name names one file under `results/`.
+
+### Rerun from a fresh clone
+```sh
+make setup             # once (see Step 0)
+make reproduce-fast    # the setup check, then verify-step0 ... verify-step5
+make verify-step6      # the number check, then reproduce-fast in a fresh clone of this commit
+```
+Expected output ends with `reproduce --fast: PASS`, and for `verify-step6` with `verify-step6: PASS`. Per-step wall times are in `results/step6/reproduce_fast.md`. `scripts/reproduce.sh --full --dry-run` prints the full regeneration plan without running it.
+
+### Pass criteria (spec §6 Step 6)
+`make verify-step6` passes when:
+- **Fresh clone:** `make reproduce-fast` passes end to end in a fresh clone of the commit.
+- **Number check:** every result number in this write-up links to a file in `results/` (`scripts/check_writeup.py`).
+
+### Deviations from the spec
+- **Scope of the number check:** it covers the result-reporting parts of this file (see How it works), not design parameters or spec targets in the other sections.
+- **Clone source:** `verify-step6` clones the current commit rather than `Chris`, so a PR can be checked before it is merged. After the merge they are the same.
+- **Shared mappings:** inside `reproduce-fast`, `verify-step4` reuses `verify-step3`'s freshly checked mappings. `make verify-step4` on its own still re-maps.
+
+---
+
+## Known limitations
+- **Configuration dominates** (`results/step5/cycles.md`): CGRA-ME's configuration is a 1-bit scan chain, reloaded at every kernel change, and the array is held idle while it shifts. That is 68.2% of a block step on HyCUBE 4×4, 78.2% on HyCUBE 8×8 and 54.0% on gru 4×4.
+- **One block per array, no batching** (`results/step5/summary.md`): an array instance holds one block's weights and runs one block step at a time. A full step is 8 such runs, one per instance (spec §3.4), and the full-step figures are 8 × the block step. The CGRA cannot use the batch parallelism that makes the H100 fast at batch 1,024.
+- **Memories are idealized** (`results/step5/synth.md`): the scratchpad gives every memory port the whole memory every cycle (5 or 9 ports on 43,136 bytes), and neither it nor the configuration memory is synthesized. The areas are standard cells only, with no wiring, placement, clock tree or SRAM.
+- **Timing is a bound** (`results/step5/synth.md`): the clock figure is ABC's slowest path inside one module. HyCUBE-style routing can chain several PEs' crossbars in one cycle, so the real period is longer. Power and energy are not measured.
+- **Mapping quality** (`results/step3/attempts.md`, `attempts_ilp.md`): ClusteredMapper is not resource-aware and only schedules single-op recurrences. The kernels are written around that (running sums, splits, dummy iterations), and each II is the smallest that mapped, not a proven minimum. ILPHeuristicMapper's results are not reproducible run to run, and the ILP mappers time out on the larger kernels. ILPMapper's default formulation can produce wrong mappings (routes detached from their source); it runs in its topological-order mode with this project's patch (Step 6).
+- **Simulation rules** (spec §10 change 14): the simulated array holds its configuration at 0 during reset. Otherwise the zero-delay simulation of intermediate scan-chain states does not converge. Hardware needs no such rule, but the equivalence is argued, not shown.
+- **Accumulator headroom on the generic arrays** (`results/step2/range_summary.md`): their kernels round the accumulator with a 32-bit add, exact up to 2⁻¹² below the spec's bound of 128; vectors beyond it are refused when their hex files are written. The real data peaks at 20.28.
+- **Kernel testbench coverage** (`results/step3/mapping.md`, `results/step5/regression.md`): Step 3's per-kernel testbench uses one memory image, on which nothing saturates. The saturating paths of the mapped kernels are checked by Step 5's directed vectors, through the whole block on every array.
+- **Generic kernels:** GEMV, FIR and ATAX are mapped (`results/step3/mapping.md`) but not simulated, because CGRA-ME's bundled DFGs carry no memory image.
+- **size12m is analytical** (`results/step3/analytical.md`): only the 64-wide preset is mapped and simulated. At size12m the projection is bound by weight streaming at 1 word per cycle.
+- **Accuracy target** (`results/step2/accuracy_ablation.md`): the closed-loop target was relaxed to the median rollout (spec §10 change 8), because a few chaotic rollouts amplify any quantization error over 15 steps. The fixed-point formats are unchanged.
+- **Toolchain pinning** (`results/step0/env.txt`): the `wmcgra-hw` image pins its Ubuntu base image by digest, Gurobi and the Python packages (CGRA-ME is v2.0.1 with `cgra/cgra-me.patch`), but installs clang, Verilator, Icarus and Yosys from Ubuntu's archive without pinning their package versions. A later rebuild may pick up Ubuntu's package updates; the versions used are recorded in `env.txt`.
+- **Portability** (`results/step0/env.txt`): the committed Step 3–5 results were generated on Linux x86_64. CGRA-ME's mapper can choose differently on arm64 (Step 0's smoke mapping did), so on a Mac the regeneration checks of `verify-step3` … `verify-step5` may report differences (see Troubleshooting).
+
+## Future work
+- **Cheaper configuration** (the largest cost above):
+  - a wider configuration port, loading several chain bits per cycle;
+  - double-buffered or resident configurations, so the next kernel's bitstream shifts in while the current one runs;
+  - CGRA-ME's own multi-context cells used across kernels as well as within one II.
+
+  The schedules would also favour fewer kernel changes: the specialized array's three kernels already need half the generic split's loads.
+- **Batching blocks:** running each kernel over all 8 blocks before switching would amortize each configuration load 8 times, at the cost of 8 blocks' weights in the scratchpad.
+- **Physical design:** place-and-route of the arrays, with real SRAM macros for the scratchpad and the configuration memory, would give the clock period and the energy that this evaluation lacks.
+- **size12m:** mapping and simulating the 256-wide preset, with weights streamed from off-array memory.
+
+## Troubleshooting
+**macOS (Apple Silicon):**
+- **Docker:** the hardware tools run in Docker; with Homebrew, `brew install uv colima docker docker-buildx`. colima must mount your home directory writable and have enough memory for the CGRA-ME build: `colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w` (Step 0). `scripts/hw.sh` fails if the repo is outside the mounted path.
+- **Image architecture:** the image is linux/arm64 on a Mac (the host's native architecture). After a Docker or colima reset, `make setup-hw` rebuilds it; the tag is a hash of `docker/`.
+- **No GPU:** set `WMCGRA_CUDA=0` (the default on macOS). DreamerV3 and the baselines then run on the CPU; `workload/baseline_timing.py` reports the CPU only. Retraining (`make reproduce-full`) on a CPU takes far longer than on the H100 the committed run used.
+- **EGL:** DreamerV3 needs `MUJOCO_GL=disable`, which `workload/run_dreamer.py` sets, because macOS has no EGL.
+- **Regeneration checks:** `make verify-step3`, `verify-step4` and `verify-step5` compare regenerated mappings, RTL, cycles and areas with the committed x86_64 results. On arm64, CGRA-ME may map differently and the image's Yosys build may differ, so these checks can report differences without anything being wrong. Regenerate there with the commands in each step's Rerun section, and compare like with like.
+
+**Linux without Docker (HPC clusters):**
+- **Environment:** set `WMCGRA_SCRATCH` to a large writable directory and, if Singularity/Apptainer is an environment module, `WMCGRA_CONTAINER_MODULE`, then `source scripts/cluster_env.sh` (README).
+- **Runtime stub:** some clusters ship a `singularity` stub that only prints how to load the module; set `WMCGRA_CONTAINER_MODULE` then.
+- **Image build:** it needs rootless podman with a single UID mapping (no `/etc/subuid` is required). `scripts/setup_hw.sh` builds a Docker archive and converts it to a SIF.
+- **SLURM:** run heavy targets (setup, `verify-step3` … `verify-step6`, training) on a compute node, with `--output` on a shared file system. A login node's `/tmp` is not visible from compute nodes.
+- **Gurobi:** the ILP mappers need a Gurobi license file (a WLS license needs network); without one their rows are skipped, and no verify target needs them.

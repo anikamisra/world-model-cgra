@@ -6,6 +6,15 @@
     "sigmoid_max_err": 0.00029766627739435947,
     "sigmoid_argmax_q411": -1911
   },
+  "tanh_monotonicity": {
+    "dips_per_sign": 2,
+    "max_dip_lsb": 1,
+    "after_segments": [
+      68,
+      74
+    ],
+    "at_segment_boundaries": true
+  },
   "one_step_synthetic": [
     {
       "seed": 0,

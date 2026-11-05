@@ -1,8 +1,12 @@
 `verilator_config
 // Lint waivers for `verilator --lint-only -Wall` of rtl/gru_block.sv on each array (rtl/lint.py,
-// make verify-step4). Only CGRA-ME's generated array Verilog, rtl/generated/<arch>/cgrame.v (used
-// unmodified), is waived; rtl/gru_block.sv, rtl/gru_scratchpad.sv, rtl/gru_params_pkg.sv and the
-// gru_array.sv / gru_cgra_cfg_pkg.sv that rtl/gen_rtl.py writes are lint-clean.
+// make verify-step4). This file waives only CGRA-ME's generated array Verilog,
+// rtl/generated/<arch>/cgrame.v (used unmodified). Our own files are lint-clean apart from three
+// inline waivers, each scoped to the lines it covers:
+//   rtl/gru_block.sv          UNUSEDSIGNAL on io_out and cfg_out: array outputs no mapping uses (the IO
+//                             pins are inputs in every mapping; cfg_out is the end of the scan chain);
+//   rtl/gru_params_pkg.sv,    UNUSEDPARAM: constants packages; each design imports only the
+//   gru_cgra_cfg_pkg.sv       parameters it needs.
 //
 // DECLFILENAME  CGRA-ME writes every module of the array into the one file cgrame.v.
 // GENUNNAMED    CGRA-ME's latency template (cgrame_caseStatement_*) uses unnamed generate blocks.

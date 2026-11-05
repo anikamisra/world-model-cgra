@@ -120,6 +120,31 @@ def accumulate(xq, Wq, bq):
   return acc, int(peak)
 
 
+# The accumulator range the hardware computes exactly. Spec §3.1 gives Q7.24 in [-128, 128), but the
+# generic arrays' C kernels round with a 32-bit add, (acc + 2^12) >> 13 (cgra/kernels/gru_kernel.h
+# RND), which wraps for the top 2^12 values of that range. The specialized array's rsat16 rounds in
+# 33 bits and has no such limit.
+ACC_HW_MIN = -(1 << (P.ACC_BITS - 1))
+ACC_HW_MAX = (1 << (P.ACC_BITS - 1)) - (1 << (P.ACC2PRE_SHIFT - 1)) - 1
+
+
+def check_hw_acc_range(xq, Wq, bq, what='vector'):
+  """Raise ValueError unless every accumulator of a closed loop is one the hardware computes exactly.
+
+  xq [T, BLOCKS, B], Wq [BLOCKS, B, 3B], bq [BLOCKS, 3B]. Both acc = (b << 11) + x.W and the MAC's
+  x.W alone (the 32-bit running-sum difference) must fit 32 bits, and acc <= ACC_HW_MAX. Called by
+  the producers of expected hardware results (golden/npz2hex.py, cgra/native_check.py); the golden
+  model itself stays exact in int64 so that it can also model out-of-range inputs.
+  """
+  lo, hi = ACC_HW_MIN, (1 << (P.ACC_BITS - 1)) - 1
+  for k in range(np.shape(Wq)[0]):
+    acc, _ = accumulate(np.asarray(xq)[:, k], Wq[k], bq[k])
+    dot = acc - (np.asarray(bq[k], np.int64) << P.BIAS_SHIFT)
+    if acc.min(initial=0) < lo or acc.max(initial=0) > ACC_HW_MAX or dot.min(initial=0) < lo or dot.max(initial=0) > hi:
+      raise ValueError(f'{what}: block {k} accumulator [{acc.min()}, {acc.max()}] (x.W [{dot.min()}, {dot.max()}]) '
+                       f'outside the hardware range [{ACC_HW_MIN}, {ACC_HW_MAX}] (golden/fixed.py ACC_HW_MAX)')
+
+
 def kernel_fx(xq, hq, Wq, bq, return_internals=False):
   """One GRU block step in fixed point (spec §2, §3.1).
 

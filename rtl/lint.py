@@ -4,7 +4,7 @@ Runs inside the wmcgra-hw container:  python3 rtl/lint.py [--arch A ...]
 
 Each array of rtl/generated/ is linted twice: without waivers, to count the warnings by rule and
 file, and with rtl/lint.vlt, whose waivers cover only CGRA-ME's generated cgrame.v (each rule is
-justified there). Writes results/step4/lint.{json,md}; exits 1 if any warning remains with the
+justified there; the file's header also lists the inline waivers in our own RTL). Writes results/step4/lint.{json,md}; exits 1 if any warning remains with the
 waivers.
 """
 import argparse
@@ -52,7 +52,9 @@ def main():
   md = ['# Lint (Step 4)', '',
         f'Machine-written by `rtl/lint.py`: `verilator --lint-only -Wall` ({version}) of `rtl/gru_block.sv` with each '
         f'array of `rtl/generated/`. Waivers: `{WAIVERS}` (CGRA-ME\'s generated `cgrame.v` only; each rule is justified '
-        'in that file).', '',
+        'in that file), plus inline waivers in our own RTL, listed in its header: UNUSEDSIGNAL on two unused array '
+        'outputs in `rtl/gru_block.sv`, UNUSEDPARAM in the two constants packages. "Without waivers" counts warnings '
+        'without `lint.vlt`; the inline waivers apply in both runs.', '',
         '| Array | Warnings with waivers | Warnings without waivers (rule, file: count) |', '| --- | --- | --- |']
   for r in rows:
     raw = '; '.join(f'{k}: {n}' for k, n in r['waived'].items()) or 'none'

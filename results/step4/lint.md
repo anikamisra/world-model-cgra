@@ -1,6 +1,6 @@
 # Lint (Step 4)
 
-Machine-written by `rtl/lint.py`: `verilator --lint-only -Wall` (Verilator 5.020 2024-01-01 rev (Debian 5.020-1)) of `rtl/gru_block.sv` with each array of `rtl/generated/`. Waivers: `rtl/lint.vlt` (CGRA-ME's generated `cgrame.v` only; each rule is justified in that file).
+Machine-written by `rtl/lint.py`: `verilator --lint-only -Wall` (Verilator 5.020 2024-01-01 rev (Debian 5.020-1)) of `rtl/gru_block.sv` with each array of `rtl/generated/`. Waivers: `rtl/lint.vlt` (CGRA-ME's generated `cgrame.v` only; each rule is justified in that file), plus inline waivers in our own RTL, listed in its header: UNUSEDSIGNAL on two unused array outputs in `rtl/gru_block.sv`, UNUSEDPARAM in the two constants packages. "Without waivers" counts warnings without `lint.vlt`; the inline waivers apply in both runs.
 
 | Array | Warnings with waivers | Warnings without waivers (rule, file: count) |
 | --- | --- | --- |

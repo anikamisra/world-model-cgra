@@ -1,0 +1,38 @@
+{
+ "commit": "9a6aa71",
+ "platform": "Linux x86_64",
+ "pass": true,
+ "total_wall_s": 1500,
+ "steps": [
+  {
+   "step": "verify-step0",
+   "exit_code": 0,
+   "wall_s": 397
+  },
+  {
+   "step": "verify-step1",
+   "exit_code": 0,
+   "wall_s": 4
+  },
+  {
+   "step": "verify-step2",
+   "exit_code": 0,
+   "wall_s": 10
+  },
+  {
+   "step": "verify-step3",
+   "exit_code": 0,
+   "wall_s": 592
+  },
+  {
+   "step": "verify-step4",
+   "exit_code": 0,
+   "wall_s": 184
+  },
+  {
+   "step": "verify-step5",
+   "exit_code": 0,
+   "wall_s": 313
+  }
+ ]
+}

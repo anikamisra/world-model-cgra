@@ -1,6 +1,6 @@
 # Cycle counts (Step 5)
 
-Machine-written by `eval/cycles.py` from `results/step5/regression.json` (RTL, every regression step), `results/step3/analytical.json` (model), `results/step3/mapping.csv` and `rtl/generated/<arch>/manifest.json`. With host = start to done + 2B = 128 words of host transfer (x in, h out) at 1 word per cycle. Full step = 8 blocks on one array; rollout = 15 steps.
+Machine-written by `eval/cycles.py` from `results/step5/regression.json` (RTL, every regression step), `results/step3/analytical.json` (model), `results/step3/mapping.csv` and `rtl/generated/<arch>/manifest.json`. With host = start to done + 2B = 128 words of host transfer (x in, h out) at 1 word per cycle. Full step = 8 block runs, reported as 8 x the block step (spec §3.4: one array instance per block, W_k resident), i.e. array-cycles; one instance running all 8 blocks in turn would also reload W, b and h, 12,544 words per block, which is not counted. Rollout = 15 steps.
 
 | Array | RTL: start to done | RTL: with host | Model: kernel + config | RTL - model | RTL / model | Full step (RTL, with host) | 15-step rollout (RTL, with host) |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -30,14 +30,14 @@ Closed-loop error by step (max over rollouts):
 
 | File | T | float repro (pre, h_out) | fixed one step | fixed closed loop (max) |
 | --- | --- | --- | --- | --- |
-| `0_extremes.npz` | 1 | 0, 4.9e-32 | 0.000519 | - |
-| `0_random_walk.npz` | 15 | 9.5e-07, 1.6e-07 | 0.00068 | 0.00068 |
+| `0_extremes.npz` | 1 | 0, 0 | 0.000519 | - |
+| `0_random_walk.npz` | 15 | 0, 0 | 0.00068 | 0.00068 |
 | `0_sat_neg.npz` | 1 | 0, 0 | 3.05e-05 | - |
 | `0_sat_pos.npz` | 1 | 0, 0 | 9.16e-05 | - |
 | `0_update_near_0.npz` | 1 | 0, 0 | 6.1e-05 | - |
-| `0_update_near_1.npz` | 1 | 0, 8.9e-08 | 0.000684 | - |
-| `0_x_minus16.npz` | 1 | 0, 1.2e-07 | 0.000589 | - |
-| `0_zero_h.npz` | 1 | 4.8e-07, 1.2e-07 | 0.000375 | - |
+| `0_update_near_1.npz` | 1 | 0, 0 | 0.000684 | - |
+| `0_x_minus16.npz` | 1 | 0, 0 | 0.000589 | - |
+| `0_zero_h.npz` | 1 | 0, 0 | 0.000375 | - |
 
 | Check | Pass |
 | --- | --- |

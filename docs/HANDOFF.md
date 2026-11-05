@@ -1,4 +1,4 @@
-# Handoff: state of the project (updated 2026-11-04, Step 5)
+# Handoff: state of the project (updated 2026-11-05, Step 6)
 
 For a new Claude Code session. The project now runs on the UMich ARC Lighthouse server (moved from the Mac on 2026-11-02). The authoritative documents:
 - **The process:** `prompt.md` (outside the repo, next to it). The core rules are summarized below.
@@ -28,7 +28,9 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - Step 2: merged into `Chris` (PR #3).
 - Step 3: merged into `Chris` (PR #4); its review approved changes 11–14 (§10).
 - Step 4: merged into `Chris` (PR #5). Review: Step 5 updates the analytical model's configuration cost to the shared chain, synthesizes the array and controller with memories reported by size, and keeps `0_random_walk.npz` as the smoke vector.
-- Step 5: done on branch `step-5-eval`, PR into `Chris` (see the PR for review state). Nangate45 (pinned, `make setup-pdk`) approved; power is "not measured". The next step is Step 6 (write-up and one-command reproduction), once that PR is merged.
+- Step 5: merged into `Chris` (PR #6). Review: configuration memory reported as ROM bits; the CGRA quoted at its timing bound against CPU/GPU; Step 6 discusses cheaper configuration as future work.
+- Step 6: done on branch `step-6-writeup`, PR into `Chris` (see the PR for review state). This is the last step of the plan.
+- Final audit (on `step-6-writeup`, PR #7): every step re-read against the spec. No committed result changed; latent bugs and doc errors fixed (WRITEUP Step 6, "Final audit"). New invariants enforced: the 32-bit accumulator range (`golden.fixed.check_hw_acc_range`), drain tails (`cgra/schedule.py check_drain_tails`, in `gen_rtl.py`), the host protocol (`tb/gru_block/run_protocol.py`, in `verify-step4`).
 
 ## Working on Lighthouse
 - **SLURM:** the user's commands are in `~/Documents/lighthouse_cmds.md` (account and partition `ramanvr`).
@@ -56,5 +58,10 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
   - dummy first iteration and padded regions (no trip count, pipeline fill);
   - ClusteredMapper is not resource-aware: keep a kernel's simultaneous loads within the memory ports;
   - `gru` needs `cluster=false`; mapper options must be prefixed `<Mapper>.` or CGRA-ME ignores them.
+- **ILPMapper:** run it with `enable_topological_order_mode=1`, which `cgra/cgra-me.patch` fixes to keep MuxExclusivity. The default mode can route a value through a loop detached from its source (a stale value: the Step 0 smoke's II 2 bug, WRITEUP Step 6).
+- **One session at a time:** two Claude sessions on different login nodes once ran jobs on the same work directories (`$WMCGRA_ARTIFACTS/work/...`) at the same moment; both failed with "Stale file handle" / "Directory not empty". After resuming, check `sacct` (AllocNode) for jobs from another session before submitting.
 - **Kernel testbench** (`tb/cgra_kernel/`): Verilator; don't-care bits must be 0 (1 breaks mappings); RAM writes gated on enable; configuration cells held at 0 during reset (`hold_config_in_reset`), else intermediate scan-chain states make Verilator abort with "Active region did not converge".
 - **Hex files** for the RTL are deferred to Steps 4–5: block 0 only, written with `golden/npz2hex.py` from the committed vectors.
+- **Accumulator headroom:** the generic kernels' `RND` adds 2^12 in 32 bits, so acc must stay ≤ 2^31 − 2^12 − 1 (not the full Q7.24 range). `npz2hex` and `native_check` refuse vectors beyond it; gru's `rsat16` is 33-bit.
+- **Drain tails:** at II 1 a gate kernel's tail (8·II + 64 cycles of stores) runs about 20 bytes past its 256-byte scratch slot. Any schedule change must keep `check_drain_tails` passing (a later run rewrites the slot before anything reads it).
+- **Login node vs compute node:** `workload/accuracy_report.py` prints the CPU name, so regenerate committed Step 2 results on a compute node (the numbers are the same on both).

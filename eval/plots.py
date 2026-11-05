@@ -150,7 +150,9 @@ def write_summary(archs, cycles, synth, reg, mapping, base):
               f"{c[ref] / c[a]:.2f}x | {area[a]:,.0f} | {area[a] * c[a] / (area[ref] * c[ref]):.2f} | "
               f"{arr[a]['array']['max_delay_ps']:.0f} | "
               f"{area[a] * c[a] * arr[a]['array']['max_delay_ps'] / (area[ref] * c[ref] * arr[ref]['array']['max_delay_ps']):.2f} |")
-  md += ['', 'Area x cycles: standard-cell area times cycles per block step, relative to ' + ref + ' (lower is better; '
+  md += ['', 'Full step: 8 block runs, one array instance per block with its W_k resident (spec §3.4), so it is '
+         '8 x the block step in array-cycles (`cycles.md`). '
+         'Area x cycles: standard-cell area times cycles per block step, relative to ' + ref + ' (lower is better; '
          'cells only, no SRAM, wiring or clock). The slowest module path is a lower bound on the clock period '
          '(`synth.md`): gru\'s fused multiply-add PE lengthens it, so the time comparison (area x cycles x that '
          'path) favours gru less than the cycle count does.', '',

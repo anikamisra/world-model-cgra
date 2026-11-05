@@ -27,3 +27,5 @@ Machine-written by `eval/synth.py`: Yosys 0.33 (git sha1 2584903a060), Nangate45
 | hycube8 | `hycube_in15_out15_U5` | 64 | 8736.238 | 1715.34 |
 | hycube8 | `io_32b_U3` | 24 | 595.574 | 309.29 |
 | hycube8 | `memoryPort_8connect_32b_U4` | 8 | 555.142 | 577.64 |
+
+`-`: CGRA-ME's context counter is a parameterized module, which Yosys specializes per parameter set; `keep_hierarchy` names the unspecialized module only, so the counters are flattened into `cgra_U0`. Their area is in the array total but not listed per type.

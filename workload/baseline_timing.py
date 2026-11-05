@@ -10,7 +10,7 @@ What is timed (JAX jit, float32 compute, matmul precision 'highest', i.e. no TF3
   core   DreamerV3's own RSSM._core (third_party/dreamerv3 @ e01491f) through ninjax: the host
          part (dynin0/1/2, dynhid0) plus all 8 blocks (deter [N, 512], stoch, action)
 at batch N = 1 and 1,024 (1,024 = the imagination batch, 16 x 64 replayed starts), on every
-available JAX platform: the host CPU and, if present, an NVIDIA GPU (CUDA). This replaces the
+available JAX platform: the host CPU and, if present, an NVIDIA GPU (CUDA; needs the jax[cuda12] plugin). This replaces the
 Apple M5 CPU / MPS baseline of the original spec (change log, §10).
 
 Parameters come from params/size1m_core_params.npz (trained checkpoint); inputs are random with a
@@ -18,6 +18,7 @@ fixed seed. Each case is compiled, run 20 times to warm up, then timed --runs ti
 ending with block_until_ready; the median and the 10th/90th percentiles are reported in µs.
 """
 import argparse
+import importlib.util
 import json
 import os
 import pathlib
@@ -75,7 +76,9 @@ def main():
   args = ap.parse_args()
   assert args.runs >= 100, 'the spec asks for the median of at least 100 runs'
 
-  gpu = gpu_name()
+  # A GPU is timed only if JAX can use it: nvidia-smi alone is not enough (a host venv without the
+  # jax[cuda12] plugin, make setup-python without WMCGRA_CUDA=1, would fail on JAX_PLATFORMS=cuda).
+  gpu = gpu_name() if importlib.util.find_spec('jax_cuda12_plugin') else None
   os.environ['JAX_PLATFORMS'] = 'cpu,cuda' if gpu else 'cpu'  # before golden.dreamer_ref sets cpu
   import jax
   import jax.numpy as jnp

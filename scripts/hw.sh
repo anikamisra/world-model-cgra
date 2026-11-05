@@ -21,7 +21,7 @@ docker)
   if [ -t 0 ] && [ -t 1 ]; then args+=(-t); fi
   if [ -d "$CGRA_ME_ROOT" ]; then args+=(-v "$CGRA_ME_ROOT:/cgra-me-src:ro"); fi
   if [ -f "$WMCGRA_GRB_LICENSE" ]; then args+=(-v "$WMCGRA_GRB_LICENSE:/opt/gurobi/gurobi.lic:ro"); fi
-  for e in "${pass_env[@]}"; do args+=(-e "$e"); done
+  for e in ${pass_env[@]+"${pass_env[@]}"}; do args+=(-e "$e"); done  # empty-array safe on bash 3.2
   exec docker run "${args[@]}" "$WMCGRA_HW_IMAGE" "$@"
   ;;
 singularity)
@@ -37,7 +37,7 @@ singularity)
         --bind "$WMCGRA_REPO:/work" --bind "$WMCGRA_ARTIFACTS:/artifacts")
   if [ -d "$CGRA_ME_ROOT" ]; then args+=(--bind "$CGRA_ME_ROOT:/cgra-me-src:ro"); fi
   if [ -f "$WMCGRA_GRB_LICENSE" ]; then args+=(--bind "$WMCGRA_GRB_LICENSE:/opt/gurobi/gurobi.lic:ro"); fi
-  for e in "${pass_env[@]}"; do args+=(--env "$e"); done
+  for e in ${pass_env[@]+"${pass_env[@]}"}; do args+=(--env "$e"); done
   "$sing" "${args[@]}" "$WMCGRA_HW_SIF" /usr/local/bin/wmcgra-entrypoint "$@"
   ;;
 *)

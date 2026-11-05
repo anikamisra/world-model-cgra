@@ -18,7 +18,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+from concurrent.futures import ProcessPoolExecutor
 import sys
 import time
 from pathlib import Path
@@ -79,9 +81,65 @@ def sim_one(out, name, simulator, fill, ii, out_pin, ram_hex):
   return {**detail, 'pass': ntests == 1 and nfail == 0}
 
 
+def one_run(job):
+  """Map, generate and simulate one (mapper, II); returns its row of the summary."""
+  mapper, ii, bench, ram_hex = job
+  bench, ram_hex = Path(bench), Path(ram_hex)
+  out = WORK / f'{mapper}_ii{ii}'
+  out.mkdir()
+  # ILPMapper: topological-order mode adds CGRA-ME's TopologicalOrdering/EdgeUsage constraints, which
+  # forbid routes that loop back on themselves detached from their source (the default omits them).
+  opts = (['--mapper-opts', 'ILPMapper.max_threads=1 ILPMapper.enable_topological_order_mode=1']
+          if mapper == 'ILPMapper' else [])
+  t0 = time.time()
+  rc = run(['cgrame', *ARCH, '-i', str(ii), '-m', mapper, *opts, '-t', '600',
+            '-g', str(bench / 'graph_loop.dot'), '-o', 'mapping.dot'], out, out / 'map.log')
+  row = {'mapper': mapper, 'ii': ii, 'map_time_s': round(time.time() - t0, 2),
+         'mapped': rc == 0 and 'Mapping Success: 1' in (out / 'map.log').read_text()}
+  if not row['mapped']:
+    return row
+  (out / 'rtl').mkdir()
+  row['verilog'] = run(['cgrame', *ARCH, '-i', str(ii), '--gen-verilog', 'rtl'],
+                       out, out / 'genv.log') == 0 and (out / 'rtl' / 'cgrame.v').is_file()
+  row['testbench'] = run(['cgrame', *ARCH, '-i', str(ii), '-g', str(bench / 'graph_loop.dot'),
+                          '-l', 'mapping.dot', '--gen-testbench'], out, out / 'gentb.log') == 0 \
+      and (out / 'testbench.v').is_file()
+  if not (row['verilog'] and row['testbench']):
+    return row
+  tb_text = (out / 'testbench.v').read_text()
+  row['bitstream_bits'] = int(re.search(r'TOTAL_NUM_BITS = (\d+)', tb_text).group(1))
+  row['dont_care_bits'] = tb_text.count("1'bx")
+  row['out_pin'] = output_pin(out / 'mapping.dot')
+  for name, simulator, fill, required in SIMS:
+    args = [str(out), name, simulator, fill, ii, row['out_pin'], str(ram_hex)]
+    if required:
+      try:
+        row[name] = sim_one(Path(args[0]), *args[1:6], Path(args[6]))
+      except Exception as e:  # build or run failure
+        row[name] = {'pass': False, 'error': str(e)[:300]}
+    else:  # separate process so a hung event-driven simulation can be stopped
+      # Own session, so a timeout kills the whole group: vvp is a grandchild that would outlive
+      # its parent and keep the work directory busy.
+      proc = subprocess.Popen([sys.executable, __file__, '--sim-one', json.dumps(args)],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+      try:
+        stdout, _ = proc.communicate(timeout=ICARUS_LIMIT_S)
+        row[name] = json.loads(stdout.strip().splitlines()[-1])
+      except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        row[name] = {'pass': False, 'error': f'timed out after {ICARUS_LIMIT_S} s'}
+      except Exception as e:
+        row[name] = {'pass': False, 'error': str(e)[:300]}
+  return row
+
+
 def main():
   if WORK.exists():
-    shutil.rmtree(WORK)
+    try:
+      shutil.rmtree(WORK)
+    except OSError:  # NFS keeps files a killed simulation still held open (.nfs*): set the old tree aside
+      WORK.rename(WORK.with_name(f'{WORK.name}.old-{os.getpid()}'))
   bench = WORK / 'mac'
   shutil.copytree(Path(os.environ['CGRAME_BUILD']) / 'benchmarks' / 'microbench' / 'mac', bench)
   mk = bench / 'Makefile'
@@ -96,48 +154,10 @@ def main():
   mappers = ['ClusteredMapper'] + (['ILPMapper'] if license_ok else [])
   skipped = [] if license_ok else ['ILPMapper (no Gurobi license mounted)']
 
-  rows = []
-  for mapper in mappers:
-    for ii in IIS:
-      out = WORK / f'{mapper}_ii{ii}'
-      out.mkdir()
-      opts = ['--mapper-opts', 'ILPMapper.max_threads=1'] if mapper == 'ILPMapper' else []
-      t0 = time.time()
-      rc = run(['cgrame', *ARCH, '-i', str(ii), '-m', mapper, *opts, '-t', '600',
-                '-g', str(bench / 'graph_loop.dot'), '-o', 'mapping.dot'], out, out / 'map.log')
-      row = {'mapper': mapper, 'ii': ii, 'map_time_s': round(time.time() - t0, 2),
-             'mapped': rc == 0 and 'Mapping Success: 1' in (out / 'map.log').read_text()}
-      rows.append(row)
-      if not row['mapped']:
-        continue
-      (out / 'rtl').mkdir()
-      row['verilog'] = run(['cgrame', *ARCH, '-i', str(ii), '--gen-verilog', 'rtl'],
-                           out, out / 'genv.log') == 0 and (out / 'rtl' / 'cgrame.v').is_file()
-      row['testbench'] = run(['cgrame', *ARCH, '-i', str(ii), '-g', str(bench / 'graph_loop.dot'),
-                              '-l', 'mapping.dot', '--gen-testbench'], out, out / 'gentb.log') == 0 \
-          and (out / 'testbench.v').is_file()
-      if not (row['verilog'] and row['testbench']):
-        continue
-      tb_text = (out / 'testbench.v').read_text()
-      row['bitstream_bits'] = int(re.search(r'TOTAL_NUM_BITS = (\d+)', tb_text).group(1))
-      row['dont_care_bits'] = tb_text.count("1'bx")
-      row['out_pin'] = output_pin(out / 'mapping.dot')
-      for name, simulator, fill, required in SIMS:
-        args = [str(out), name, simulator, fill, ii, row['out_pin'], str(ram_hex)]
-        if required:
-          try:
-            row[name] = sim_one(Path(args[0]), *args[1:6], Path(args[6]))
-          except Exception as e:  # build or run failure
-            row[name] = {'pass': False, 'error': str(e)[:300]}
-        else:  # separate process so a hung event-driven simulation can be stopped
-          try:
-            proc = subprocess.run([sys.executable, __file__, '--sim-one', json.dumps(args)],
-                                  timeout=ICARUS_LIMIT_S, capture_output=True, text=True)
-            row[name] = json.loads(proc.stdout.strip().splitlines()[-1])
-          except subprocess.TimeoutExpired:
-            row[name] = {'pass': False, 'error': f'timed out after {ICARUS_LIMIT_S} s'}
-          except Exception as e:
-            row[name] = {'pass': False, 'error': str(e)[:300]}
+  # The four runs are independent (own directories), so they run in parallel.
+  jobs = [(mapper, ii, str(bench), str(ram_hex)) for mapper in mappers for ii in IIS]
+  with ProcessPoolExecutor(max_workers=len(jobs)) as ex:
+    rows = list(ex.map(one_run, jobs))
 
   required = [n for n, _, _, r in SIMS if r]
   ok = dfg_ok and bool(rows) and all(

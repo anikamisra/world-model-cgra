@@ -65,6 +65,7 @@ def expected(d, core):
     out = fixed.rollout_fx(d['h_in'][0], d['stoch'], d['action'], Wq, bq, core)
   else:
     out = fixed.rollout_fx(d['h_in'][0], None, None, Wq, bq, None, x_given=d['x'])
+  fixed.check_hw_acc_range(out['xq'], Wq, bq)  # the 32-bit C would wrap outside it
   return out, Wq, bq
 
 

@@ -20,7 +20,7 @@ Blocks: 0. Every committed directed case and closed-loop rollout, each run as on
 | hycube8 | 65,919 | 527,352 | 7,910,280 | 0.73x | 579,471 | 4.62 | 1715 | 3.43 |
 | gru4 | 19,541 | 156,328 | 2,344,920 | 2.47x | 186,895 | 0.44 | 3535 | 0.68 |
 
-Area x cycles: standard-cell area times cycles per block step, relative to hycube4 (lower is better; cells only, no SRAM, wiring or clock). The slowest module path is a lower bound on the clock period (`synth.md`): gru's fused multiply-add PE lengthens it, so the time comparison (area x cycles x that path) favours gru less than the cycle count does.
+Full step: 8 block runs, one array instance per block with its W_k resident (spec §3.4), so it is 8 x the block step in array-cycles (`cycles.md`). Area x cycles: standard-cell area times cycles per block step, relative to hycube4 (lower is better; cells only, no SRAM, wiring or clock). The slowest module path is a lower bound on the clock period (`synth.md`): gru's fused multiply-add PE lengthens it, so the time comparison (area x cycles x that path) favours gru less than the cycle count does.
 
 Kernel utilization on each array (`results/step3/mapping.md`): ALU / memory-port / routing.
 

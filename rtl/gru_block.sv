@@ -5,8 +5,9 @@
 //
 // Host (§3.4): word-addressed 16-bit port onto the scratchpad (W, b, x, h, tanh table); read data one
 // cycle after the address. `start` is accepted while `busy` is low; `busy` stays high until `done`,
-// a one-cycle pulse after the last h word is written; h is updated in place. Host accesses while
-// `busy` is high are ignored (the host does not touch the buffers then).
+// a one-cycle pulse after the last h word is written; h is updated in place. Host writes while
+// `busy` is high are ignored; reads return the scratchpad's current contents (the host does not
+// touch the buffers then). tb/gru_block/test_protocol.py checks these rules.
 //
 // Controller: for each run of gru_cgra_cfg_pkg's run table (the array's kernel schedule, Step 3):
 //   LOAD  unless the run's kernel is the configuration already in the array: shift its bitstream

@@ -134,7 +134,7 @@ git clone -b Chris https://github.com/anikamisra/world-model-cgra.git && cd worl
 make setup          # venv, wmcgra-hw image, CGRA-ME build
 make verify-step0
 ```
-Expected output ends with `verify-step0: PASS`, after 205 s on a cluster node with 16 CPUs (`results/step0/runtime.json`, which also has `make setup`'s time). In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
+Expected output ends with `verify-step0: PASS`. It took 205 s on a cluster node with 16 CPUs when the ILPMapper smoke rows were skipped (`results/step0/runtime.json`, which also has `make setup`'s time). With a Gurobi license they run, and it takes 410 s (`results/step6/reproduce_fast.md`). In that run the venv, the `wmcgra-hw` image and the CGRA-ME build already existed. A first-time image build also downloads the Ubuntu packages and the Gurobi tarball; the image size is listed in `results/step0/env.txt`. The earlier M5 results are in the git history of `results/step0/` (PR #1).
 
 ### Pass criteria
 - `check_env.sh` passes, on the host and in the container.
@@ -774,7 +774,18 @@ Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`
   - **Fix:** `cgra/cgra-me.patch` now keeps multiplexer exclusivity in topological-order mode. ILPMapper runs in that mode (`tb/cgrame_smoke/run_smoke.py`, `cgra/mappings.yaml`), and both smoke rows pass. The Step 3 ILP attempts were re-run with it (`results/step3/attempts_ilp.md`). ClusteredMapper, which every listed mapping uses, is unaffected.
 
 ### Results
-**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes, and every verify target exits 0. REPRODUCE_PLACEHOLDER
+**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `730c5af`, and every verify target exits 0 in 1452 s:
+
+| Target | Wall time (s) |
+| --- | --- |
+| `verify-step0` | 410 |
+| `verify-step1` | 4 |
+| `verify-step2` | 9 |
+| `verify-step3` | 598 |
+| `verify-step4` (reusing Step 3's mappings) | 119 |
+| `verify-step5` | 312 |
+
+`make verify-step6` takes 1456 s in all (`results/step6/runtime.json`).
 
 **Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, and every cited file exists.
 

@@ -29,7 +29,11 @@ These findings drive Steps 3 and 4.
 - **Gurobi:**
   - `ClusteredMapper` needs no ILP solver. Its seed defaults to 10 (`src/core/ClusteredMapper.cpp:40`), and the same inputs give the same mapping.
   - `ILPMapper`, `ILPHeuristicMapper` and the default composite mapper need Gurobi. The composite mapper races two mappers in threads, so it is not deterministic.
-  - Inside a container, Gurobi needs an Academic **WLS** license, mounted from `~/gurobi.lic`. None is mounted yet, so the ILP rows of the smoke run are skipped (`cgrame_smoke.md`).
+  - Inside a container, Gurobi needs an Academic **WLS** license, mounted from `~/gurobi.lic` (mounted since Step 3; without one the ILP rows of the smoke run are skipped).
+- **ILPMapper's two modes are both incomplete (found in Step 6; `cgrame_smoke.md`):**
+  - **Default mode** omits the TopologicalOrdering/EdgeUsage constraints (`src/core/ILPMapper.cpp`, the filter over constraint groups). A value's route can then contain a loop detached from its source. In the smoke run at II = 2, the loop index reached one address chain through a register-file output in a cycle where it holds the previous iteration's value, so the kernel summed a[k]*b[k-1].
+  - **Topological-order mode** (`ILPMapper.enable_topological_order_mode=1`) adds those constraints but drops MuxExclusivity, so a multiplexer can be driven from several inputs, which `--gen-testbench` rejects ("Multiplexer must only have one input").
+  - **Fix:** `cgra/cgra-me.patch` keeps MuxExclusivity in topological-order mode, and the project runs ILPMapper in that mode. Both smoke mappings then pass.
 - **Required options:** ClusteredMapper needs `--arch-opts "rows=.. cols=.."`.
 
 ## 4. Operations
@@ -44,10 +48,10 @@ These findings drive Steps 3 and 4.
 
 ## 5. Loop-carried values and the fill transient
 - **PHIs become back edges** and their initial values are dropped; registers start at 0 (`src/run/cgrame.cpp:397-398`; `limitation.rst`). Accumulators therefore start at 0, and a bias must be added after the loop.
-- **Fill transient (measured):** while the pipeline fills, an iteration can be issued twice.
-  - In the smoke run at II = 1, the running sum includes iteration 0 twice (`cgrame_smoke.json`, `fill_transient`).
-  - At II = 2 it counts once.
+- **Fill transient (measured, `cgrame_smoke.json` `fill_transient`):** while the pipeline fills, the loads run before their address registers hold a computed address. They read word 0 (the registers' reset value), and its square enters the sum; iteration 0 can also be issued twice.
+  - At II = 1 the first steady-state output holds iteration 0 twice plus two products of word 0; at II = 2, once each (ClusteredMapper rows).
   - Steady state is exact: the output advances by `a[k]*b[k]` every II cycles for every checked iteration.
+  - Correction (Step 6): this section first reported only "iteration 0 counted twice". The smoke harness's RAM then accepted the memory ports' write requests while the bitstream shifted in, and those stray writes zeroed word 0. It now accepts writes only while the array runs (spec §10 change 14).
 - **Design rule for Step 3:** pad the iteration space so that iterations at the start and end contribute nothing. For example:
   - give x zero entries at the padded indices, so extra MAC iterations add 0;
   - send stores of padded iterations to dummy words.
@@ -75,6 +79,7 @@ These findings drive Steps 3 and 4.
   - There is no RAM model, no stimulus and no checker. Upstream's harnesses are hand-written for ModelSim.
   - Within a multi-bit cell, the first bit shifted becomes the LSB. The chain must receive exactly `TOTAL_NUM_BITS` bits; our harness gates the chain clock for that (`tb/cgrame_smoke/smoke_top.sv`).
 - **Don't-care bits:** the configurator writes don't-care configuration bits as `1'bx` (count per mapping in `cgrame_smoke.json`). A physical bitstream must hold concrete values. The smoke run pins them to 0 and, separately, to 1; both pass on Verilator, so the result does not depend on them.
+- **Writes during configuration:** the memory ports' write requests are configuration bits, so they toggle while the bitstream shifts in. A RAM behind the array must accept writes only while the array runs (spec §10 change 14; `smoke_top.sv`).
 - **Simulator:** Verilator 5.020 through cocotb 1.9.2 is the required simulator.
   - Icarus 12 passes the raw 4-state bitstream at II = 1.
   - At II = 2 it propagates X from don't-care bits, and with don't-care bits pinned it can hang on combinational loops through unused routing. Its results are therefore informational only (`cgrame_smoke.md`).

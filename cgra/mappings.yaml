@@ -7,7 +7,9 @@
 timeout_s: 1800
 mapper_opts:
   ClusteredMapper: {seed: 10}
-  ILPMapper: {max_threads: 1}
+  # topological-order mode with cgra/cgra-me.patch's MuxExclusivity fix: the default mode lets a route
+  # loop on itself detached from its source (stale values; results/step0/cgrame_smoke.md, Step 6).
+  ILPMapper: {max_threads: 1, enable_topological_order_mode: 1}
   ILPHeuristicMapper: {max_threads: 1}
 
 kernels:

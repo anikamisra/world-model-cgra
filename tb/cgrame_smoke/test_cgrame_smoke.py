@@ -29,6 +29,19 @@ def to_signed(v):
   return v - (1 << 32) if v & 0x80000000 else v
 
 
+def fill_transient(first, p0, p_reset):
+  """Decompose the first steady-state output: while the pipeline fills, both loads run at the address
+  registers' reset value (address 0), so the sum picks up m products ram[0]*ram[0] and counts
+  iteration 0 n times."""
+  if first is None:
+    return None
+  for n in range(1, 4):
+    for m in range(0, 4):
+      if (first - n * p0 - m * p_reset) & MASK == 0:
+        return f'iteration 0 counted {n}x, plus {m} product(s) of the reset address'
+  return 'other'
+
+
 @cocotb.test()
 async def mac_smoke(dut):
   out_pin = int(os.environ['SMOKE_OUT_PIN'])
@@ -84,10 +97,7 @@ async def mac_smoke(dut):
       'latency_cycles': latency,
       'first_output': first,
       'a0_times_b0': a(0) * b(0),
-      'fill_transient': (None if first is None else
-                         'iteration 0 counted once' if first == a(0) * b(0) else
-                         'iteration 0 counted twice' if first == 2 * a(0) * b(0) else
-                         'other'),
+      'fill_transient': fill_transient(first, a(0) * b(0), to_signed(ram[0]) ** 2),
       'samples_head': samples[:24],
       'pass': latency is not None,
   }

@@ -40,10 +40,13 @@ module smoke_top #(
   wire        wreq [0:3];
   reg  [31:0] rdata [0:3];
   genvar p;
+  // Writes only while the array runs (spec §10 change 14): the memory ports' write requests are
+  // configuration bits, so they toggle while the bitstream shifts in, and those stray writes would
+  // corrupt a[] and b[] (they did for ILPMapper at II 2).
   generate for (p = 0; p < 4; p++) begin : g_port
     wire [31:0] word = addr[p] >> 2;
     always @(posedge clk) begin
-      if (wreq[p]) ram[word[$clog2(RAM_WORDS)-1:0]] <= wdata[p];
+      if (wreq[p] && cgra_enable && !cgra_reset) ram[word[$clog2(RAM_WORDS)-1:0]] <= wdata[p];
       rdata[p] <= ram[word[$clog2(RAM_WORDS)-1:0]];
     end
   end endgenerate

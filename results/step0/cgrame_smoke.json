@@ -11,7 +11,7 @@
     {
       "mapper": "ClusteredMapper",
       "ii": 1,
-      "map_time_s": 0.15,
+      "map_time_s": 0.16,
       "mapped": true,
       "verilog": true,
       "testbench": true,
@@ -23,9 +23,9 @@
         "ii": 1,
         "iterations_checked": 31,
         "latency_cycles": 6,
-        "first_output": -4472,
+        "first_output": 11370,
         "a0_times_b0": -2236,
-        "fill_transient": "iteration 0 counted twice",
+        "fill_transient": "iteration 0 counted 2x, plus 2 product(s) of the reset address",
         "pass": true
       },
       "verilator_dc1": {
@@ -33,9 +33,9 @@
         "ii": 1,
         "iterations_checked": 31,
         "latency_cycles": 6,
-        "first_output": -4472,
+        "first_output": 11370,
         "a0_times_b0": -2236,
-        "fill_transient": "iteration 0 counted twice",
+        "fill_transient": "iteration 0 counted 2x, plus 2 product(s) of the reset address",
         "pass": true
       },
       "icarus_raw": {
@@ -43,16 +43,16 @@
         "ii": 1,
         "iterations_checked": 31,
         "latency_cycles": 6,
-        "first_output": -4472,
+        "first_output": 11370,
         "a0_times_b0": -2236,
-        "fill_transient": "iteration 0 counted twice",
+        "fill_transient": "iteration 0 counted 2x, plus 2 product(s) of the reset address",
         "pass": true
       }
     },
     {
       "mapper": "ClusteredMapper",
       "ii": 2,
-      "map_time_s": 0.79,
+      "map_time_s": 0.8,
       "mapped": true,
       "verilog": true,
       "testbench": true,
@@ -64,9 +64,9 @@
         "ii": 2,
         "iterations_checked": 31,
         "latency_cycles": 5,
-        "first_output": -2236,
+        "first_output": 5685,
         "a0_times_b0": -2236,
-        "fill_transient": "iteration 0 counted once",
+        "fill_transient": "iteration 0 counted 1x, plus 1 product(s) of the reset address",
         "pass": true
       },
       "verilator_dc1": {
@@ -74,9 +74,85 @@
         "ii": 2,
         "iterations_checked": 31,
         "latency_cycles": 5,
-        "first_output": -2236,
+        "first_output": 5685,
         "a0_times_b0": -2236,
-        "fill_transient": "iteration 0 counted once",
+        "fill_transient": "iteration 0 counted 1x, plus 1 product(s) of the reset address",
+        "pass": true
+      },
+      "icarus_raw": {
+        "config_cycles": 1732,
+        "ii": 2,
+        "iterations_checked": 31,
+        "latency_cycles": null,
+        "first_output": null,
+        "a0_times_b0": -2236,
+        "fill_transient": null,
+        "pass": false
+      }
+    },
+    {
+      "mapper": "ILPMapper",
+      "ii": 1,
+      "map_time_s": 51.47,
+      "mapped": true,
+      "verilog": true,
+      "testbench": true,
+      "bitstream_bits": 865,
+      "dont_care_bits": 233,
+      "out_pin": 3,
+      "verilator_dc0": {
+        "config_cycles": 867,
+        "ii": 1,
+        "iterations_checked": 31,
+        "latency_cycles": 6,
+        "first_output": 11370,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted 2x, plus 2 product(s) of the reset address",
+        "pass": true
+      },
+      "verilator_dc1": {
+        "config_cycles": 867,
+        "ii": 1,
+        "iterations_checked": 31,
+        "latency_cycles": 6,
+        "first_output": 11370,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted 2x, plus 2 product(s) of the reset address",
+        "pass": true
+      },
+      "icarus_raw": {
+        "pass": false,
+        "error": "timed out after 180 s"
+      }
+    },
+    {
+      "mapper": "ILPMapper",
+      "ii": 2,
+      "map_time_s": 25.89,
+      "mapped": true,
+      "verilog": true,
+      "testbench": true,
+      "bitstream_bits": 1730,
+      "dont_care_bits": 577,
+      "out_pin": 1,
+      "verilator_dc0": {
+        "config_cycles": 1732,
+        "ii": 2,
+        "iterations_checked": 31,
+        "latency_cycles": 8,
+        "first_output": 3449,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted 2x, plus 1 product(s) of the reset address",
+        "pass": true
+      },
+      "verilator_dc1": {
+        "config_cycles": 1732,
+        "ii": 2,
+        "iterations_checked": 31,
+        "latency_cycles": 8,
+        "first_output": 3449,
+        "a0_times_b0": -2236,
+        "fill_transient": "iteration 0 counted 2x, plus 1 product(s) of the reset address",
         "pass": true
       },
       "icarus_raw": {
@@ -91,8 +167,6 @@
       }
     }
   ],
-  "skipped": [
-    "ILPMapper (no Gurobi license mounted)"
-  ],
+  "skipped": [],
   "pass": true
 }

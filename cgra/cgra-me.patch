@@ -64,6 +64,23 @@ index 75b5061..d36a88e 100644
          static std::unique_ptr<CGRA> createElasticRIKENArch(const ConfigStore& args);
  };
  
+diff --git a/src/core/ILPMapper.cpp b/src/core/ILPMapper.cpp
+--- a/src/core/ILPMapper.cpp
++++ b/src/core/ILPMapper.cpp
+@@ -719,9 +719,10 @@
+     const auto& all_cgroups = constraint_set.getAllConstraintGroupsRegistered();
+     const auto filtered_cgroups = filter_collection(all_cgroups, [&](auto&& e) {
+         if (flags.getBool("enable_topological_order_mode")) {
+-            if (e == ConstraintGroup::MuxExclusivity) {
+-                return false;
+-            }
++            // world-model-cgra: keep MuxExclusivity here too. Without it a mapping can drive one
++            // multiplexer from several inputs, which the bitstream generator rejects ("Multiplexer
++            // must only have one input"); without the topological-ordering constraints (the other
++            // mode) a route can form a loop detached from its source and carry a stale value.
+         } else {
+             if (e == ConstraintGroup::TopologicalOrdering || e == ConstraintGroup::EdgeUsage) {
+                 return false;
 diff --git a/src/core/ModuleFuncUnit.cpp b/src/core/ModuleFuncUnit.cpp
 index c2d8598..3543909 100644
 --- a/src/core/ModuleFuncUnit.cpp

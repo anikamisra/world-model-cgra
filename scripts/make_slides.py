@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from golden import params as GP  # noqa: E402  (design parameters: B, iterations)
 RES = REPO / 'results'
 OUT = REPO / 'docs' / 'slides.html'
 ARCHS = ['hycube4', 'hycube8', 'gru4']  # generic first, then specialized
@@ -74,7 +76,7 @@ def foot(*sources):
 
 def slide(kicker, title, body, sources=(), cls=''):
   src = f'<span>Sources: {foot(*sources)}</span>' if sources else '<span></span>'
-  return (f'<section class="slide {cls}" aria-label="{e(title)}">\n<div class="kicker">{kicker}</div>\n'
+  return (f'<section class="slide {cls}" aria-label="{e(re.sub(r"<[^>]+>", "", title))}">\n<div class="kicker">{kicker}</div>\n'
           f'<h1>{title}</h1>\n{body}\n<div class="foot">{src}<span class="pageno"></span></div>\n</section>')
 
 
@@ -173,14 +175,17 @@ DF_NODES = [
     ('W', 0, 164, 92, 44, 'W<sub>k</sub>', '64 × 192', None, None),
     ('h', 0, 338, 92, 44, 'h<sub>k</sub>', 'old state', None, None),
     ('b', 339, 0, 100, 34, 'b<sub>k</sub>', '', None, None),
-    ('mac', 128, 63, 150, 246, 'x<sub>k</sub> · W<sub>k</sub>', 'multiply-accumulate: each of the 192 sums needs all 64 inputs',
+    ('mac', 128, 63, 150, 246, 'x<sub>k</sub> · W<sub>k</sub>',
+     'running sums S<sub>r</sub>, S<sub>c</sub>, S<sub>u</sub>; S[j] − S[j−1] is output j\'s dot product, which needs all 64 inputs',
      'mac1 ×3', 'mac'),
-    ('pre', 314, 63, 150, 246, '+ b, round', 'g in Q4.11, for the r, c and u gates', 'pre ×3', 'gate_r, gate_h'),
-    ('sr', 496, 63, 146, 66, 'r = σ(g<sub>r</sub>)', '', 'act, rc', 'gate_r'),
-    ('su', 496, 243, 146, 66, 'u = σ(g<sub>u</sub> − 1)', '', 'act, blend', 'gate_h'),
-    ('rc', 676, 153, 130, 66, 'r ⊙ g<sub>c</sub>', '', 'rc', 'gate_r'),
-    ('th', 840, 153, 130, 66, 'c = tanh(·)', '', 'act', 'gate_h'),
-    ('bl', 1004, 243, 132, 150, 'h′ = h + u ⊙ (c − h)', 'one multiply', 'blend', 'gate_h'),
+    ('pre', 314, 63, 150, 246, '+ b, round',
+     'pre<sub>g</sub> = (S<sub>g</sub>[j] − S<sub>g</sub>[j−1] + b<sub>g</sub>·2<sup>11</sup>) / 2<sup>13</sup>: g in Q4.11, for g = r, c, u',
+     'pre ×3', 'gate_r, gate_h'),
+    ('sr', 496, 63, 146, 66, 'r = σ(pre<sub>r</sub>)', '', 'act, rc', 'gate_r'),
+    ('su', 496, 243, 146, 66, 'u = σ(pre<sub>u</sub>)', '', 'act, blend', 'gate_h'),
+    ('rc', 676, 153, 130, 66, 'rc = r·pre<sub>c</sub>', '', 'rc', 'gate_r'),
+    ('th', 840, 153, 130, 66, 'c = tanh(rc)', '', 'act', 'gate_h'),
+    ('bl', 1004, 243, 132, 150, 'h′ = h + u·(c − h)', 'one multiply, rounded and saturated', 'blend', 'gate_h'),
 ]
 DF_EDGES = [
     [(92, 96), (128, 96)], [(92, 186), (128, 186)],
@@ -190,8 +195,10 @@ DF_EDGES = [
     [(642, 276), (1004, 276)], [(92, 360), (1004, 360)], [(1070, 393), (1070, 412), (46, 412), (46, 382)],
 ]
 DF_LABELS = [
-    ('g<sub>r</sub>', 480, 92), ('g<sub>c</sub>', 570, 182), ('g<sub>u</sub>', 480, 272), ('r', 692, 92), ('c', 1020, 182),
-    ('u', 823, 272), ('h<sub>k</sub>: the blend also reads the old state', 548, 356),
+    ('S<sub>r</sub>', 296, 92), ('S<sub>c</sub>', 296, 182), ('S<sub>u</sub>', 296, 272),
+    ('pre<sub>r</sub>', 480, 92), ('pre<sub>c</sub>', 570, 182), ('pre<sub>u</sub>', 480, 272),
+    ('r', 692, 92), ('rc', 823, 182), ('c', 1020, 182), ('u', 823, 272),
+    ('h<sub>k</sub>: the old state, read by the blend', 548, 356), ('h′', 1088, 404),
     ('next step: h′ stays in the scratchpad as h<sub>k</sub>; the host also reads it to build the next x<sub>k</sub>', 558, 408),
 ]
 
@@ -227,62 +234,200 @@ def array_grid(kind):
   return f'<div class="agrid">{cells}</div>'
 
 
-SYM = {'mul': '×', 'add': '+', 'sub': '−', 'shl': '<<', 'ashr': '>>', 'lshr': '>>', 'and': '&', 'or': '|', 'xor': '^',
-       'load': 'ld', 'store': 'st', 'act16': 'act', 'rsat16': 'rsat', 'icmp': 'cmp', 'input': 'in', 'output': 'out'}
+# What each placed op of a traced kernel computes, in the kernel's own formula (cgra/kernels/*/*.c):
+# op name (CGRA-ME's DFG, LLVM value names) -> (opcode, label, group). group None: index and address
+# arithmetic (shown muted, no arrows); otherwise the sub-path of the data the op belongs to (arrows,
+# coloured by group). j: the output column; S_g: gate g's running sums (see gru_mac.c).
+FLOW_LABELS = {
+    ('gru4', 'gru_mac'): {
+        'incadd': ('add', 'k + 1', None), 'andand': ('and', 'i = k mod 64', None), 'shlshl': ('shl', '2i', None),
+        'addadd': ('add', '&x[i]', None), 'i12_load': ('load', 'x[i]', 'x'), 'mulmul': ('mul', '2i·192', None),
+        'shrashr': ('ashr', 'j = k / 64', None), 'shl3shl': ('shl', '2j', None), 'add2add': ('add', 'W + 2i·192', None),
+        'add4add': ('add', '+ 2j', None), 'add5add': ('add', '&W_r[i][j]', None), 'add10add': ('add', '&W_c[i][j]', None),
+        'add15add': ('add', '&W_u[i][j]', None),
+        'i22_load': ('load', 'W_r[i][j]', 'r'), 'mul8mul': ('mul', 'x·W_r', 'r'), 'add9add': ('add', 'S_r += x·W_r', 'r'),
+        'i30_load': ('load', 'W_c[i][j]', 'c'), 'mul13mul': ('mul', 'x·W_c', 'c'), 'add14add': ('add', 'S_c += x·W_c', 'c'),
+        'i38_load': ('load', 'W_u[i][j]', 'u'), 'mul18mul': ('mul', 'x·W_u', 'u'), 'add19add': ('add', 'S_u += x·W_u', 'u'),
+        'shl20shl': ('shl', '4j', None), 'add21add': ('add', '&S_r[j]', None), 'add23add': ('add', '&S_c[j]', None),
+        'add25add': ('add', '&S_u[j]', None),
+        'i47_store': ('store', 'S_r[j] ← S_r', 'r'), 'i52_store': ('store', 'S_c[j] ← S_c', 'c'),
+        'i57_store': ('store', 'S_u[j] ← S_u', 'u'),
+    },
+    ('gru4', 'gru_gate_r_x'): {
+        'indvars.iv.nextadd': ('add', 'j + 1', None), 'i2_shl': ('shl', '2j', None), 'addadd': ('add', '2(j−1)', None),
+        'shl1shl': ('shl', '4j', None), 'add2add': ('add', '4(j−1)', None),
+        'add3add': ('add', '&S_r[j]', None), 'add4add': ('add', '&S_r[j−1]', None), 'add6add': ('add', '&b_r[j]', None),
+        'i12_load': ('load', 'S_r[j]', 'r'), 'i17_load': ('load', 'S_r[j−1]', 'r'), 'subsub': ('sub', 'S_r[j] − S_r[j−1]', 'r'),
+        'i23_load': ('load', 'b_r[j]', 'r'), 'shl9shl': ('shl', 'b_r·2^11', 'r'), 'add10add': ('add', 'acc_r', 'r'),
+        'xorxor': ('rsat16', 'pre_r = acc_r/2^13', 'r'), 'xor11xor': ('act16', 'r = σ(pre_r)', 'r'),
+        'add12add': ('add', '&S_c[j]', None), 'add14add': ('add', '&S_c[j−1]', None), 'add17add': ('add', '&b_c[j]', None),
+        'i33_load': ('load', 'S_c[j]', 'c'), 'i38_load': ('load', 'S_c[j−1]', 'c'), 'sub16sub': ('sub', 'S_c[j] − S_c[j−1]', 'c'),
+        'i44_load': ('load', 'b_c[j]', 'c'), 'shl20shl': ('shl', 'b_c·2^11', 'c'), 'add21add': ('add', 'acc_c', 'c'),
+        'xor22xor': ('rsat16', 'pre_c = acc_c/2^13', 'c'),
+        'mulmul': ('mul', 'r·pre_c', 'rc'), 'xor23xor': ('rsat16', 'rc = r·pre_c/2^15', 'rc'),
+        'add25add': ('add', '&rc[j]', None), 'i56_store': ('store', 'rc[j] ← rc', 'rc'),
+    },
+    ('gru4', 'gru_gate_h_x'): {
+        'indvars.iv.nextadd': ('add', 'j + 1', None), 'i2_shl': ('shl', '2j', None), 'addadd': ('add', '2(j−1)', None),
+        'shl1shl': ('shl', '4j', None), 'add2add': ('add', '4(j−1)', None),
+        'add3add': ('add', '&S_u[j]', None), 'add4add': ('add', '&S_u[j−1]', None), 'add6add': ('add', '&b_u[j]', None),
+        'i12_load': ('load', 'S_u[j]', 'u'), 'i17_load': ('load', 'S_u[j−1]', 'u'), 'subsub': ('sub', 'S_u[j] − S_u[j−1]', 'u'),
+        'i23_load': ('load', 'b_u[j]', 'u'), 'shl9shl': ('shl', 'b_u·2^11', 'u'), 'add10add': ('add', 'acc_u', 'u'),
+        'xorxor': ('rsat16', 'pre_u = acc_u/2^13', 'u'), 'xor11xor': ('act16', 'u = σ(pre_u)', 'u'),
+        'add12add': ('add', '&rc[j]', None), 'i33_load': ('load', 'rc[j]', 'c'), 'xor15xor': ('act16', 'c = tanh(rc)', 'c'),
+        'add16add': ('add', '&h[j]', None), 'i40_load': ('load', 'h[j] (old)', 'h'), 'sub19sub': ('sub', 'c − h', 'h'),
+        'mulmul': ('mul', 'u·(c − h)', 'h'), 'add20add': ('add', '+ 2^14 (round)', 'h'), 'shrashr': ('ashr', '/ 2^15', 'h'),
+        'add21add': ('add', 'h + u·(c − h)', 'h'), 'xor22xor': ('rsat16', 'h′ = saturate', 'h'),
+        'i49_store': ('store', 'h[j] ← h′', 'h'),
+    },
+    ('hycube4', 'gru_mac1'): {
+        'incadd': ('add', 'k + 1', None), 'andand': ('and', 'i = k mod 64', None), 'shlshl': ('shl', '2i', None),
+        'addadd': ('add', '&x[i]', None), 'mulmul': ('mul', '2i·192', None), 'shrashr': ('ashr', 'j = k / 64', None),
+        'shl2shl': ('shl', '2j', None), 'add3add': ('add', '2i·192 + 2j', None), 'w_base': ('input', 'w_base', None),
+        'add4add': ('add', '&W_g[i][j]', None), 'shl9shl': ('shl', '4j', None), 's_base': ('input', 's_base', None),
+        'add10add': ('add', '&S_g[j]', None),
+        'i10_load': ('load', 'x[i]', 'g'), 'i19_load': ('load', 'W_g[i][j]', 'g'), 'mul7mul': ('mul', 'x·W_g', 'g'),
+        'add8add': ('add', 'S_g += x·W_g', 'g'), 'i28_store': ('store', 'S_g[j] ← S_g', 'g'),
+    },
+}
+GROUP_NAMES = {'x': 'x', 'r': 'r gate', 'c': 'c gate', 'u': 'u gate', 'rc': 'rc', 'h': 'blend', 'g': 'gate g'}
 
 
-def place_grid(v, kind, detailed, cell=68, side=34, edge=16, gap=4):
-  """A kernel's placement on a 4x4 array: per cell, the ops of each context (detailed) or all of them."""
-  cells, ii = v['cells'], v['ii']
+def fmt_label(s):
+  """'S_r[j]' -> S<sub>r</sub>[j]; '2^11' -> 2<sup>11</sup>."""
+  s = e(s)
+  s = re.sub(r'\^(\d+)', r'<sup>\1</sup>', s)
+  return re.sub(r'([A-Za-z])_([rcug])(?![a-z])', r'\1<sub>\2</sub>', s)  # gate subscripts only (not w_base)
 
-  def content(cid):
-    c = cells.get(cid)
-    if not c or (not c['ops'] and not c['routes']):
-      return '', 'idle'
-    if not c['ops']:
-      return '<div class="rt">route</div>', ''
-    if not detailed:
-      seen = []
-      for _, unit, op in c['ops']:
-        if SYM[op] not in seen:
-          seen.append(SYM[op])
-      return ' '.join(seen), ''
-    lines = []
-    for ctx in range(ii):
-      ops = [f'<u>{SYM[o]}</u>' if unit == 'MUL' else SYM[o] for cx, unit, o in c['ops'] if cx == ctx]
-      if ops:
-        lines.append(f'<div><i>{ctx}</i>{" ".join(ops)}</div>')
-    return ''.join(lines), ''
 
+def short_cell(cid):
+  m = re.match(r'pe_c(\d)_r(\d)', cid)
+  if m:
+    return f'c{m.group(1)}r{m.group(2)}'
+  m = re.match(r'mem(_right)?_(\d)', cid)
+  if m:
+    return f"{'right' if m.group(1) else 'left'} {m.group(2)}"
+  m = re.match(r'io_(top|bottom|right)_(\d)', cid)
+  return f'IO {m.group(1)} {m.group(2)}'
+
+
+def flow(m, arch, kernel):
+  """Labels, data edges and per-group op order of one placed kernel; checks the label table against the DFG."""
+  v = m['place'][arch][kernel]
+  ops, labels = v['ops'], FLOW_LABELS[(arch, kernel)]
+  assert set(ops) == set(labels), f'{arch} {kernel}: labels for {sorted(set(labels) ^ set(ops))} do not match the DFG'
+  for op, (opc, _, _) in labels.items():
+    assert ops[op][3] == opc, f'{arch} {kernel} {op}: opcode {ops[op][3]}, label table says {opc}'
+  data = [(a, b) for a, b, _ in v['edges'] if a != b and labels[a][2] and labels[b][2]]
+  order, done = [], set()  # topological order of the data ops
+  pending = [op for op in labels if labels[op][2]]
+  while pending:
+    for op in pending:
+      if all(a in done for a, b in data if b == op):
+        order.append(op)
+        done.add(op)
+        pending.remove(op)
+        break
+    else:
+      raise AssertionError(f'{kernel}: data path has a cycle')
+  return v, labels, data, order
+
+
+def flow_grid(v, labels, arch, cell=110, cellh=86, side=74, edge=20, gap=6):
+  kind = 'gru' if arch.startswith('gru') else 'hycube'
+  ii, cells = v['ii'], v['cells']
+  by_cell = {}
+  for op, (cid, ctx, unit, _) in v['ops'].items():
+    by_cell.setdefault(cid, []).append((ctx, op, unit))
   layout = [['corner'] + [f'io_top_{c}' for c in range(4)] + ['corner']]
   for r in range(4):
-    right = f'mem_right_{r}' if kind == 'gru' else f'io_right_{r}'
-    layout.append([f'mem_{r}'] + [f'pe_c{c}_r{r}' for c in range(4)] + [right])
+    layout.append([f'mem_{r}'] + [f'pe_c{c}_r{r}' for c in range(4)] + [f'mem_right_{r}' if kind == 'gru' else f'io_right_{r}'])
   layout.append(['corner'] + [f'io_bottom_{c}' for c in range(4)] + ['corner'])
   out = []
   for row in layout:
     for cid in row:
       if cid == 'corner':
-        out.append('<div class="pcell corner"></div>')
+        out.append('<div class="fcell corner"></div>')
         continue
-      text, state = content(cid)
       typ = 'pe' if cid.startswith('pe_') else 'mem' if cid.startswith('mem') else 'io'
       if typ == 'pe' and kind == 'gru':
-        col = int(cid.split('_')[1][1:])
+        col = int(cid[4])
         typ += ' mac' if col == 0 else ' act' if col == 3 else ''
-      tip = e(f"{cid}: " + (', '.join(f'context {cx} {u} {o}' for cx, u, o in cells[cid]['ops']) if cid in cells and cells[cid]['ops']
-                            else 'routes values' if cid in cells and cells[cid]['routes'] else 'unused'))
-      out.append(f'<div class="pcell {typ} {state}" title="{tip}">{text}</div>')
-  style = (f'grid-template-columns:{side}px repeat(4, {cell}px) {side}px;'
-           f'grid-template-rows:{edge}px repeat(4, {cell}px) {edge}px;gap:{gap}px')
-  return f'<div class="pgrid{" compact" if not detailed else ""}" style="{style}">{"".join(out)}</div>'
+      lines = []
+      for ctx, op, unit in sorted(by_cell.get(cid, [])):
+        _, lab, grp = labels[op]
+        mark = ' mulu' if unit == 'MUL' else ''
+        lines.append(f'<div class="{"dat" if grp else "adr"}{mark}"><i>{ctx}</i>{fmt_label(lab)}</div>')
+      if not lines and cid in cells and cells[cid]['routes']:
+        lines.append('<div class="adr">route</div>')
+      state = '' if lines else ' idle'
+      out.append(f'<div class="fcell {typ}{state}">{"".join(lines)}</div>')
+  widths, heights = [side] + [cell] * 4 + [side], [edge] + [cellh] * 4 + [edge]
+  style = (f'grid-template-columns:{" ".join(f"{w}px" for w in widths)};'
+           f'grid-template-rows:{" ".join(f"{h}px" for h in heights)};gap:{gap}px')
+  return f'<div class="fgrid" style="{style}">{"".join(out)}</div>', widths, heights, gap
 
 
-def place_panel(name, v, kind, detailed, **kw):
-  s = v['summary']
-  head = (f'<div class="phead"><code>{short(name)}</code> <span class="muted">II {v["ii"]} · {s["ops"]} ops'
-          + (f' · {s["pes_computing"]} PEs compute' if detailed else '') + '</span></div>')
-  return f'<div class="ppanel">{head}{place_grid(v, kind, detailed, **kw)}</div>'
+def flow_slide(m, arch, kernel, title, notes, sources):
+  v, labels, data, order = flow(m, arch, kernel)
+  grid, widths, heights, gap = flow_grid(v, labels, arch)
+  xs = [sum(widths[:j]) + gap * j for j in range(6)]
+  ys = [sum(heights[:i]) + gap * i for i in range(6)]
+  W, H = xs[-1] + widths[-1], ys[-1] + heights[-1]
+
+  def center(cid):
+    mm = re.match(r'pe_c(\d)_r(\d)', cid)
+    if mm:
+      j, i = int(mm.group(1)) + 1, int(mm.group(2)) + 1
+    elif cid.startswith('mem'):
+      mm = re.match(r'mem(_right)?_(\d)', cid)
+      j, i = (5 if mm.group(1) else 0), int(mm.group(2)) + 1
+    else:
+      mm = re.match(r'io_(top|bottom|right)_(\d)', cid)
+      side_, n_ = mm.group(1), int(mm.group(2))
+      j, i = (5, n_ + 1) if side_ == 'right' else (n_ + 1, 0 if side_ == 'top' else 5)
+    return xs[j] + widths[j] / 2, ys[i] + heights[i] / 2, min(widths[j], heights[i]) / 2 - 4
+
+  groups = []
+  for op in order:
+    g = labels[op][2]
+    if g not in groups and g != 'x':
+      groups.append(g)
+  color = {g: f's{i + 1}' for i, g in enumerate(groups)}
+  arrows, seen = [], set()
+  for a, b in data:
+    ca, cb = v['ops'][a][0], v['ops'][b][0]
+    if ca == cb or (ca, cb) in seen:
+      continue
+    seen.add((ca, cb))
+    g = labels[b][2] if labels[b][2] in color else labels[a][2]
+    s = color.get(g, 's1')
+    (x1, y1, r1), (x2, y2, r2) = center(ca), center(cb)
+    dx, dy = x2 - x1, y2 - y1
+    L = (dx * dx + dy * dy) ** 0.5
+    ux, uy = dx / L, dy / L
+    arrows.append(f'<line class="trace {s}" x1="{x1 + ux * r1:.1f}" y1="{y1 + uy * r1:.1f}" '
+                  f'x2="{x2 - ux * (r2 + 2):.1f}" y2="{y2 - uy * (r2 + 2):.1f}" marker-end="url(#ah-{s})"/>')
+  markers = ''.join(f'<marker id="ah-{s}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">'
+                    f'<path class="tr-{s}" d="M0,0 L8,4 L0,8 z"/></marker>' for s in ('s1', 's2', 's3'))
+  svg = (f'<svg class="traceov" viewBox="0 0 {W} {H}" width="{W}" height="{H}" aria-hidden="true"><defs>{markers}</defs>'
+         f'{"".join(arrows)}</svg>')
+  paths = []
+  for g in groups:
+    ops_g = [op for op in order if labels[op][2] == g]
+    paths.append(f'<li><span class="key"><i class="sw {color[g]}"></i><b>{GROUP_NAMES[g]}</b></span>: '
+                 + ' → '.join(f'{fmt_label(labels[op][1])} <span class="muted">({short_cell(v["ops"][op][0])})</span>' for op in ops_g)
+                 + '</li>')
+  body = f'''
+<div class="tracewrap">
+<div><div class="tracegrid" style="width:{W}px;height:{H}px">{grid}{svg}</div>
+<p class="caption2 small" style="max-width:{W}px">Each cell lists what it computes in each context (0, 1, …: the cycle within II = {v['ii']}). Bold: the data path, with arrows between cells; grey: index and address arithmetic{'; underlined: on a MAC PE’s multiplier' if arch.startswith('gru') else ''}. PE c<i>X</i>r<i>Y</i>: column <i>X</i>, row <i>Y</i>; left / right <i>n</i>: memory port of row <i>n</i>.</p></div>
+<div>
+<ul class="paths">{''.join(paths)}</ul>
+<ul class="tiny">{''.join(f'<li>{x}</li>' for x in notes)}</ul>
+</div>
+</div>'''
+  return slide('Step 3 · Placement', title, body, sources)
 
 
 def compare_rows(m):
@@ -502,20 +647,49 @@ def slides(d):
 </ul>''', ['results/step2/accuracy.json', 'results/step2/vector_set.json', 'results/step2/baseline.json']))
 
   # step 3: kernels
-  S.append(slide('Step 3 · Kernels and mapping', 'The step rewritten as C that CGRA-ME can map', f'''
+  gate_x = next(r for r in d['attempts'] if r['kernel'] == 'gru_gate_x')
+  mac_h4 = next(r for r in d['attempts'] if r['kernel'] == 'gru_mac' and r['arch'] == 'hycube4')
+  S.append(slide('Step 3 · Kernels and mapping', 'The block step as C kernels that CGRA-ME can map', f'''
 <div class="cols">
-<ul>
-<li><b>Restructured C:</b> byte addresses, branch-free saturation, running sums for the dot products, a dummy first iteration and padded regions.</li>
-<li><b>Split per array:</b> CGRA-ME maps one loop at a time, and the full gate loop maps on neither kind of array, so the step runs as a schedule of kernels, each configured in turn.</li>
-<li>Natively the C is bit-exact with the golden model in all 3 splits: {nat['micro']['block_steps']:,} block steps each, {nat['micro']['mismatched'] + nat['split']['mismatched'] + nat['full']['mismatched']} mismatches.</li>
-<li>Each mapping is simulated on CGRA-ME's own RTL with its own bitstream: {sum(r['testbench'] == 'PASS' for r in gru_maps)} of {len(gru_maps)} GRU mappings pass.</li>
+<ul class="small">
+<li><b>One loop per kernel:</b> CGRA-ME maps a single innermost loop onto the array, so the step must be written as loops: the 64×192 multiply-accumulate and the 64-output gate epilogue.</li>
+<li><b>Split further where they did not map:</b> the whole gate loop maps on neither array (on <code>gru</code> it has {gate_x['mem_ops']} memory ops), and the three-gate MAC not on HyCUBE 4×4 (<code>attempts.csv</code>). Kernels pass intermediate vectors through memory.</li>
+<li><b>Restructured C:</b> byte addresses, branch-free saturation, running sums for the dot products, a dummy first iteration and padded regions (Step 0's findings).</li>
+<li>Natively the C is bit-exact with the golden model: {nat['micro']['block_steps']:,} block steps per split, {nat['micro']['mismatched'] + nat['split']['mismatched'] + nat['full']['mismatched']} mismatches; on CGRA-ME's own RTL, {sum(r['testbench'] == 'PASS' for r in gru_maps)} of {len(gru_maps)} GRU mappings pass.</li>
 </ul>
 <table class="data">
 <thead><tr><th>Array</th><th>Kernel schedule of one block step</th></tr></thead>
 <tbody>
 {''.join(f'<tr><td>{NAME[a]}</td><td class="sched">{schedule_text(man[a])}</td></tr>' for a in ARCHS)}
 </tbody></table>
-</div>''', ['results/step3/native_check.json', 'results/step3/mapping.csv', 'results/step3/attempts.csv', 'rtl/generated/<arch>/manifest.json']))
+</div>''', ['results/step3/attempts.csv', 'results/step3/native_check.json', 'results/step3/mapping.csv', 'rtl/generated/<arch>/manifest.json']))
+
+  runs = {a: {} for a in ARCHS}
+  for a in ARCHS:
+    for r in man[a]['runs']:
+      runs[a][r['kernel']] = runs[a].get(r['kernel'], 0) + 1
+  ki = lambda k: f"{GP.MAC_ITERS:,}" if 'mac' in k else f"{GP.GATE_ITERS}"  # noqa: E731
+  krows = [
+      ('gru_mac', 'gru4', 'gru_mac', 'x·W for all three gates in one loop, kept as running sums S<sub>r</sub>, S<sub>c</sub>, S<sub>u</sub>: S[j] − S[j−1] is output j\'s dot product', 'x, W → S<sub>r</sub>, S<sub>c</sub>, S<sub>u</sub>'),
+      ('gru_gate_r', 'gru4', 'gru_gate_r_x', 'pre<sub>r</sub>, pre<sub>c</sub> = (S[j] − S[j−1] + b·2<sup>11</sup>) / 2<sup>13</sup>, rounded; r = σ(pre<sub>r</sub>); rc = r·pre<sub>c</sub> / 2<sup>15</sup>', 'S<sub>r</sub>, S<sub>c</sub>, b → rc'),
+      ('gru_gate_h', 'gru4', 'gru_gate_h_x', 'pre<sub>u</sub> as above; u = σ(pre<sub>u</sub>); c = tanh(rc); h′ = h + u·(c − h)', 'S<sub>u</sub>, b, rc, h → h'),
+      ('gru_mac1', 'hycube4', 'gru_mac1', 'one gate\'s x·W as running sums; its inputs w_base and s_base pick the gate', 'x, W<sub>g</sub> → S<sub>g</sub>'),
+      ('gru_pre', 'hycube4', 'gru_pre', 'one gate\'s pre<sub>g</sub> = (S<sub>g</sub>[j] − S<sub>g</sub>[j−1] + b<sub>g</sub>·2<sup>11</sup>) / 2<sup>13</sup>, rounded', 'S<sub>g</sub>, b<sub>g</sub> → a scratch slot'),
+      ('gru_act', 'hycube4', 'gru_act', 'tanh of a vector: tanh(pre<sub>r</sub>/2) and tanh(pre<sub>u</sub>/2) (halves of σ), and tanh(rc)', 'slot → slot'),
+      ('gru_rc', 'hycube4', 'gru_rc', 'r = (1 + tanh(pre<sub>r</sub>/2)) / 2 = σ(pre<sub>r</sub>); rc = r·pre<sub>c</sub> / 2<sup>15</sup>', 'two slots → slot'),
+      ('gru_blend', 'hycube4', 'gru_blend', 'u = (1 + tanh(pre<sub>u</sub>/2)) / 2; h′ = h + u·(c − h)', 'h, two slots → h'),
+  ]
+  kt = ''.join(f'<tr><td><code>{name}</code></td><td>{what}</td><td class="num">{ki(name)}</td><td>{io}</td>'
+               f'<td>{NAME[a]} ×{runs[a][job]}</td></tr>' for name, a, job, what, io in krows)
+  S.append(slide('Step 3 · Kernels', 'What each C kernel computes', f'''
+<table class="data kernels"><thead><tr><th>Kernel (<code>cgra/kernels/</code>)</th><th>Computes, for output j</th><th class="num">Loop iterations</th><th>Reads → writes</th><th>Runs per block step</th></tr></thead>
+<tbody><tr class="section"><td colspan="5"><code>gru</code> 4×4: three kernels, with the custom ops <code>act16</code> (σ, tanh) and <code>rsat16</code> (round, shift, saturate)</td></tr>
+{''.join(kt.split('</tr>')[i] + '</tr>' for i in range(3))}
+<tr class="section"><td colspan="5">HyCUBE 4×4 and 8×8: five micro-kernels, plain ALU operations only (σ is built from tanh)</td></tr>
+{''.join(kt.split('</tr>')[i] + '</tr>' for i in range(3, 8))}
+</tbody></table>
+<p class="caption2 small">Iterations: the MAC loop runs k = 0 … {GP.MAC_ITERS - 1}, input i = k mod {GP.B} and column j = k / {GP.B}, with one dummy column; the gate loops run one dummy iteration and {GP.B} outputs. Every kernel starts with a dummy iteration because CGRA-ME has no trip count and its pipeline fill repeats the first iteration (Step 0).</p>''',
+                   ['cgra/kernels/', 'cgra/schedule.py', 'params/gru_params.yaml', 'rtl/generated/<arch>/manifest.json']))
 
   # step 3: the two 4x4 architectures side by side
   h4, g4, h8f = F['hycube4'], F['gru4'], F['hycube8']
@@ -544,37 +718,40 @@ def slides(d):
   # the kernel's dataflow
   S.append(slide('Step 3 · Dataflow', 'Inside one block step: how the dependencies flow', f'''
 {dataflow_html()}
-<p class="caption2">Each g needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts. r must come before c; u does not depend on r or c; the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (names without the <code>gru_</code> prefix).</p>''',
+<p class="caption2 small">Names as in the C kernels and the next slides: S<sub>g</sub> are the running sums, pre<sub>g</sub> is the pre-activation g = x·W + b in Q4.11 (the update gate's −1 is folded into b<sub>u</sub>, so u = σ(pre<sub>u</sub>) is σ(g<sub>u</sub> − 1)), rc = r·pre<sub>c</sub> rounded by 2<sup>15</sup>, c = tanh(rc), h′ the new state. Every pre<sub>g</sub> needs all 64 products of its column, so the multiply-accumulate finishes before any gate starts; r comes before c, u is independent of r and c, and the blend needs c, u and the old h. Under each operation: the kernel that computes it on HyCUBE and on <code>gru</code> (without the <code>gru_</code> prefix).</p>''',
                    ['docs/RSSM_team_plan.md §2', 'rtl/generated/<arch>/manifest.json']))
 
-  # step 3: where each kernel's ops run, on gru 4x4 and on HyCUBE 4x4
+  # step 3: each kernel's placement as a flow, with what every op computes
   P = m['place']
-  g, hy = P['gru4'], P['hycube4']
-  units = lambda v, unit=None, op=None: sum(1 for c in v['cells'].values() for _, u, o in c['ops']  # noqa: E731
-                                            if (unit is None or u == unit) and (op is None or o == op))
-  gm = g['gru_mac']
-  gate_x = next(r for r in d['attempts'] if r['kernel'] == 'gru_gate_x')
-  panels = ''.join(place_panel(k, v, 'gru', True, cell=60, side=32, edge=12) for k, v in g.items())
-  S.append(slide('Step 3 · Placement', 'Where each <code>gru</code> kernel runs on <code>gru</code> 4×4', f'''
-<div class="pwrap">{panels}</div>
-<ul class="tiny spacedtop">
-<li><b>ACT column:</b> <code>act16</code> and <code>rsat16</code> run only on the right-column ACT PEs: {units(g['gru_gate_r_x'], 'ACT')} in <code>gate_r</code>, {units(g['gru_gate_h_x'], 'ACT')} in <code>gate_h</code>. On HyCUBE each becomes a chain of ALU ops (next slide).</li>
-<li><b>MAC column:</b> {units(gm, 'MUL', 'mul')} of <code>gru_mac</code>'s {units(gm, op='mul')} multiplies runs on a MAC PE's multiplier (underlined); the mapper puts the rest on ALUs, which multiply too, and uses the multipliers' adder for adds. It does not seek out the fused s + x·w.</li>
-<li><b>Memory ports:</b> a <code>gru_mac</code> iteration makes {units(gm, op='load')} loads and {units(gm, op='store')} stores, on {gm['summary']['mem_ports_used']} of the 8 ports; HyCUBE 4×4 did not map this three-gate MAC. The unsplit gate ({gate_x['mem_ops']} memory ops) did not place either, hence <code>gate_r</code> + <code>gate_h</code>.</li>
-</ul>
-<p class="caption2 small">Lines 0, 1, 2: contexts (cycles within the II). × multiply · + add · − subtract · &lt;&lt; &gt;&gt; shifts · &amp; and · act, rsat: the custom ops · ld, st: load, store · route: the PE only passes values · constants not shown · hover a cell for its ops.</p>''', ['results/step3/placement.json', 'results/step3/attempts.csv']))
-
-  panels = ''.join(place_panel(k, v, 'hycube', False, cell=40, side=22, edge=14, gap=3) for k, v in hy.items())
-  ops_txt = ', '.join(f"<code>{short(k)}</code> {v['summary']['ops']} (II {v['ii']})" for k, v in hy.items())
-  S.append(slide('Step 3 · Placement', 'Where the micro-kernels run on HyCUBE 4×4', f'''
-<div class="pwrap five">{panels}</div>
-<ul class="tiny spacedtop">
-<li><b>Every PE is the same,</b> so tanh, sigmoid, rounding and saturation become chains of ALU ops (shifts, masks, adds). Ops per kernel: {ops_txt}.</li>
-<li><b>Memory only through the left column:</b> {', '.join(f"<code>{short(k)}</code> {v['summary']['mem_ports_used']}" for k, v in hy.items())} of the {F['hycube4']['mem']} ports used; loads and stores reach them through the left-column PEs.</li>
-<li><b>IO pins</b> (top, bottom, right) carry the micro-kernels' base-address inputs (<code>in</code>).</li>
-<li><b>Five kernels, 11 runs per block step:</b> each change of kernel reloads the configuration, the cost in the cycle timeline (Step 5).</li>
-<li class="muted">Each PE lists every op it runs, over all contexts; hover a cell for the details. HyCUBE 8×8's placements: <code>results/step3/placement.md</code>.</li>
-</ul>''', ['results/step3/placement.json']))
+  def at(arch, kernel, label):  # noqa: E306  the cell an op with this label runs on
+    lab = FLOW_LABELS[(arch, kernel)]
+    op = next(o for o, (_, l, _) in lab.items() if l == label)
+    return short_cell(P[arch][kernel]['ops'][op][0])
+  def on_mul(arch, kernel):  # noqa: E306
+    lab = FLOW_LABELS[(arch, kernel)]
+    return [lab[o][1] for o, (_, _, u, _) in P[arch][kernel]['ops'].items() if u == 'MUL']
+  gm, gr, gh, m1 = P['gru4']['gru_mac'], P['gru4']['gru_gate_r_x'], P['gru4']['gru_gate_h_x'], P['hycube4']['gru_mac1']
+  mul_cols = sorted({at('gru4', 'gru_mac', f'x·W_{g}')[1] for g in 'rcu'})
+  S.append(flow_slide(m, 'gru4', 'gru_mac', '<code>gru_mac</code> on <code>gru</code> 4×4: x·W for all three gates', [
+      f"x[i] is loaded once ({at('gru4', 'gru_mac', 'x[i]')}) and used by all three gates; each gate's W[i][j] comes from a right-side port, so data enters from both edges.",
+      f"Each x·W and its running-sum add share a PE, so the sum stays in that PE's register. The data multiplies run in columns {', '.join(mul_cols)}; the MAC PEs' multipliers only carry address arithmetic ({', '.join(fmt_label(x) for x in on_mul('gru4', 'gru_mac'))}).",
+      f"A new iteration starts every II = {gm['ii']} cycles and the contexts repeat with it, so a value made in context 1 is used in context 0 of the next round.",
+  ], ['results/step3/placement.json', 'cgra/kernels/gru_mac/gru_mac.c']))
+  S.append(flow_slide(m, 'gru4', 'gru_gate_r_x', '<code>gru_gate_r</code> on <code>gru</code> 4×4: from the sums to r and rc', [
+      "Output j's dot product is the difference of two consecutive running sums from <code>gru_mac</code>; adding the bias (b·2<sup>11</sup>) and rounding by 2<sup>13</sup> gives the Q4.11 pre-activation, one <code>rsat16</code> on an ACT PE.",
+      "σ(pre<sub>r</sub>) is one <code>act16</code>; r·pre<sub>c</sub> is rounded and saturated by a third <code>rsat16</code> and stored as rc for <code>gru_gate_h</code>.",
+      f"Per output: {gr['summary']['mem_ports_used']} memory ports busy at II {gr['ii']}; the r and c paths run side by side until the multiply.",
+  ], ['results/step3/placement.json', 'cgra/kernels/gru_gate_r/gru_gate_r.c']))
+  S.append(flow_slide(m, 'gru4', 'gru_gate_h_x', '<code>gru_gate_h</code> on <code>gru</code> 4×4: u, c and the new h', [
+      "u (from the sums and bias) and c = tanh(rc) (from the stored rc) are independent paths that meet in the blend.",
+      "The blend is one multiply: h + u·(c − h), rounded (+ 2<sup>14</sup>, then / 2<sup>15</sup>) and saturated by <code>rsat16</code>.",
+      f"h is read ({at('gru4', 'gru_gate_h_x', 'h[j] (old)')}) and written back ({at('gru4', 'gru_gate_h_x', 'h[j] ← h′')}) at the same address: the state is updated in place for the next step.",
+  ], ['results/step3/placement.json', 'cgra/kernels/gru_gate_h/gru_gate_h.c']))
+  S.append(flow_slide(m, 'hycube4', 'gru_mac1', '<code>gru_mac1</code> on HyCUBE 4×4: one gate\'s x·W per run', [
+      f"One gate per run: the kernel runs {runs['hycube4']['gru_mac1']} times per block step; its IO inputs w_base and s_base select the gate's W columns and sums.",
+      f"II {m1['ii']}: one iteration per cycle, but one gate per iteration, so {runs['hycube4']['gru_mac1']} × {GP.MAC_ITERS:,} × {m1['ii']} = {runs['hycube4']['gru_mac1'] * GP.MAC_ITERS * m1['ii']:,} cycles of iterations, against {GP.MAC_ITERS:,} × {gm['ii']} = {GP.MAC_ITERS * gm['ii']:,} for <code>gru_mac</code>'s three gates on <code>gru</code>.",
+      f"All memory traffic goes through the left column: x[i] ({at('hycube4', 'gru_mac1', 'x[i]')}), W ({at('hycube4', 'gru_mac1', 'W_g[i][j]')}) and the store ({at('hycube4', 'gru_mac1', 'S_g[j] ← S_g')}).",
+  ], ['results/step3/placement.json', 'cgra/kernels/gru_mac1/gru_mac1.c']))
 
   # step 4
   S.append(slide('Step 4 · RTL integration', '<code>gru_block</code>: one block step per start pulse', f'''
@@ -798,6 +975,25 @@ svg .seglabel { fill:var(--ink2); font-size:11px; }
 .pgrid.compact .pcell { font-size:9.5px; line-height:1.2; padding:1px; word-spacing:-1px; }
 .pgrid.compact .pcell.mem, .pgrid.compact .pcell.io { font-size:8.5px; }
 ul.spacedtop { margin-top:14px; }
+.tracewrap { display:grid; grid-template-columns:auto 1fr; gap:36px; align-items:start; }
+.tracegrid { position:relative; } .traceov { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+.trace { stroke-width:2.5; stroke-linecap:round; opacity:.9; }
+.trace.s1, .tr-s1 { stroke:var(--s1); fill:var(--s1); } .trace.s2, .tr-s2 { stroke:var(--s2); fill:var(--s2); }
+.trace.s3, .tr-s3 { stroke:var(--s3); fill:var(--s3); }
+ol.steps-ol { margin:0 0 12px; padding-left:1.3em; font-size:15.5px; line-height:1.42; } ol.steps-ol li { margin-bottom:8px; }
+.fgrid { display:grid; }
+.fcell { border-radius:6px; font-size:10.5px; line-height:1.28; display:flex; flex-direction:column; justify-content:center;
+  align-items:center; text-align:center; padding:2px 4px; overflow:hidden; }
+.fcell.pe { border:1px solid var(--axis); } .fcell.mac { background:var(--mac); } .fcell.act { background:var(--act); }
+.fcell.mem { background:var(--chip); font-size:10px; } .fcell.io { border:1px solid var(--grid); font-size:9.5px; }
+.fcell.idle { opacity:.4; } .fcell.corner { visibility:hidden; }
+.fcell .dat { color:var(--ink); font-weight:600; } .fcell .adr { color:var(--muted); }
+.fcell i { font-style:normal; font-weight:400; color:var(--muted); margin-right:3px; }
+.fcell .mulu { text-decoration:underline; text-underline-offset:2px; }
+.fcell sub, .fcell sup { font-size:.75em; }
+ul.paths { list-style:none; padding:0; margin:0 0 12px; font-size:13.5px; line-height:1.45; } ul.paths li { margin-bottom:7px; }
+table.kernels { font-size:13.5px; } table.kernels td { padding:5px 12px 5px 0; vertical-align:top; }
+table.kernels tr.section td { font-weight:600; color:var(--accent); font-size:13px; padding-top:8px; border-bottom:1px solid var(--axis); }
 .tip { position:fixed; z-index:10; pointer-events:none; background:var(--surface); color:var(--ink);
   border:1px solid var(--axis); border-radius:6px; padding:6px 9px; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.12); }
 .pageno { display:flex; align-items:center; gap:8px; white-space:nowrap; }

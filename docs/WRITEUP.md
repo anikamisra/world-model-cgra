@@ -406,7 +406,7 @@ Step 3 turns the fixed-point GRU block step (spec §3.1) into C that CGRA-ME 2.0
 | `cgra/lower_ops.py` | Lowers the custom-op markers in a kernel's DFG to `act16` / `rsat16` |
 | `cgra/cgra-me.patch`, `scripts/setup_cgrame.sh` | CGRA-ME changes: ASHR and Gurobi (Step 0), the `distributeConstants` fix, the custom opcodes, the `gru` generator (and, since Step 6, an ILPMapper fix) |
 | `cgra/map.py`, `cgra/mappings.yaml` | Mapping driver and job list → `results/step3/mapping.{csv,md}`, `results/step3/dfg/` |
-| `cgra/placement.py` | Added after Step 6: where each scheduled kernel's ops run on its array, per PE, memory port and context → `results/step3/placement.{json,md}` |
+| `cgra/placement.py` | Added after Step 6: where each scheduled kernel's ops run on its array, per PE, memory port and context, and the placed dataflow edges (the slides trace one `gru_mac` iteration) → `results/step3/placement.{json,md}` |
 | `cgra/attempts.yaml`, `cgra/attempts_ilp.yaml` | Configurations tried but not required to map → `results/step3/attempts.{csv,md}`, `results/step3/attempts_ilp.{csv,md}` |
 | `tb/cgra_kernel/` | Functional testbench of one mapped kernel: configurator, array, region-typed RAM, cocotb on Verilator |
 | `eval/generic_kernels/atax/` | ATAX port; GEMV and FIR are CGRA-ME's bundled `matrixmultiply` and `conv3` DFGs |
@@ -796,18 +796,18 @@ Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`
 - **Documentation:** the fill transient (above); the inline lint waivers (Step 4); the files `gen_params.py` writes; the training trials' step count (`workload/trial_summary.py`); the toolchain versions the image pins (Known limitations).
 
 ### Results
-**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `1473baf` (after the final audit, the team summaries and the placement check), and every verify target exits 0 in 1503 s:
+**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `393be4e` (after the final audit, the team summaries and the placement check), and every verify target exits 0 in 1487 s:
 
 | Target | Wall time (s) |
 | --- | --- |
-| `verify-step0` | 403 |
-| `verify-step1` | 4 |
-| `verify-step2` | 12 |
-| `verify-step3` (with the placement check) | 594 |
-| `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 182 |
-| `verify-step5` | 308 |
+| `verify-step0` | 395 |
+| `verify-step1` | 5 |
+| `verify-step2` | 9 |
+| `verify-step3` (with the placement check) | 585 |
+| `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 184 |
+| `verify-step5` | 309 |
 
-`make verify-step6` takes 1506 s in all (`results/step6/runtime.json`), including the summaries check.
+`make verify-step6` takes 1490 s in all (`results/step6/runtime.json`), including the summaries check.
 
 **Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, every cited file exists, and every bare file name names one file under `results/`.
 

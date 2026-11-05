@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_slides import ARCHS, NAME, REPO, compare_rows, load, metrics, n  # noqa: E402
+from make_slides import ARCHS, GP, NAME, REPO, compare_rows, load, metrics, n  # noqa: E402
 
 OUT = REPO / 'docs' / 'WRITEUP_CONCISE.md'
 
@@ -136,10 +136,25 @@ def render(d):
         'sigmoid with the table in a ROM; `rsat16`: round, shift and saturate), and memory ports on both sides of every '
         'row (8, against HyCUBE\'s 4). An analytical model turns the mappings into cycle estimates.', '',
         '**Results.**',
+        '- The kernels (`cgra/kernels/`; j is the output, S_g gate g\'s running sums):',
+        '  - gru 4×4, with the custom ops: **`gru_mac`** computes x·W for all three gates in one loop as running sums S_r, S_c, '
+        'S_u (S_g[j] − S_g[j−1] is output j\'s dot product); **`gru_gate_r`** turns the sums and the bias into pre_r and '
+        'pre_c, then r = σ(pre_r) and rc = r·pre_c; **`gru_gate_h`** computes u = σ(pre_u), c = tanh(rc) and the new '
+        'h = h + u·(c − h).',
+        '  - HyCUBE, plain ALU operations: **`gru_mac1`** is one gate\'s x·W per run (×3); **`gru_pre`** one gate\'s '
+        'pre-activation (×3); **`gru_act`** a vector tanh (×3: tanh(pre_r/2) and tanh(pre_u/2) for σ, and tanh(rc)); '
+        '**`gru_rc`** finishes σ(pre_r) and computes rc; **`gru_blend`** finishes σ(pre_u) and computes the new h. They pass '
+        'intermediate vectors through scratch slots in memory.',
+        f'  - Loops: the MAC kernels run {GP.MAC_ITERS:,} iterations (input i = k mod {GP.B}, column j = k / {GP.B}, one '
+        f'dummy column), the gate kernels {GP.GATE_ITERS} (one dummy, then {GP.B} outputs).',
         '- Kernel schedule of one block step, with each kernel\'s II (`rtl/generated/<arch>/manifest.json`):']
   L += [f'  - {NAME[a]}: {schedule(man[a])}.' for a in ARCHS]
   F = m['facts']
   P = m['place']
+  from make_slides import FLOW_LABELS
+  mul_on_mac = [FLOW_LABELS[('gru4', 'gru_mac')][op][1] for op, (_, _, u, o) in P['gru4']['gru_mac']['ops'].items()
+                if u == 'MUL' and o == 'mul']
+  assert mul_on_mac == ['2i·192'], f'the text below says only the address multiply runs on a MAC multiplier: {mul_on_mac}'
   ucount = lambda v, unit=None, op=None: sum(1 for c in v['cells'].values() for _, u, o in c['ops']  # noqa: E731
                                              if (unit is None or u == unit) and (op is None or o == op))
   L += [f"- HyCUBE 4×4 against gru 4×4 (`rtl/generated/<arch>/manifest.json`): both have {F['hycube4']['pes']} PEs with an ALU, "
@@ -155,8 +170,9 @@ def render(d):
         f"block steps each, {sum(nat[s]['mismatched'] for s in nat)} mismatches (`results/step3/native_check.json`).",
         "- Placement (`results/step3/placement.json`): on gru 4×4, `act16` and `rsat16` run only on the right-column ACT "
         f"PEs ({ucount(P['gru4']['gru_gate_r_x'], 'ACT')} in `gru_gate_r_x`, {ucount(P['gru4']['gru_gate_h_x'], 'ACT')} in "
-        f"`gru_gate_h_x`); {ucount(P['gru4']['gru_mac'], 'MUL', 'mul')} of `gru_mac`'s {ucount(P['gru4']['gru_mac'], op='mul')} "
-        "multiplies runs on a MAC PE's multiplier (ClusteredMapper puts the rest on ALUs, which multiply too); `gru_mac`'s "
+        f"`gru_gate_h_x`); of `gru_mac`'s {ucount(P['gru4']['gru_mac'], op='mul')} multiplies, only "
+        f"{ucount(P['gru4']['gru_mac'], 'MUL', 'mul')}, the address multiply 2i·192, runs on a MAC PE's multiplier, and the three "
+        "x·W multiplies run on ALUs (ClusteredMapper does not seek out the fused multiply-add); `gru_mac`'s "
         f"{ucount(P['gru4']['gru_mac'], op='load')} loads and {ucount(P['gru4']['gru_mac'], op='store')} stores per iteration use "
         f"{P['gru4']['gru_mac']['summary']['mem_ports_used']} of its 8 memory ports. On HyCUBE 4×4 every op is an ALU op: "
         f"`gru_act` is {P['hycube4']['gru_act']['summary']['ops']} ops at II {P['hycube4']['gru_act']['ii']}.",

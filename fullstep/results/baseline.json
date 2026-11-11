@@ -1,0 +1,18 @@
+{
+ "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "cores": 2,
+ "jax": "0.4.33",
+ "batch": 1,
+ "scope": "full acting step (Agent.policy)",
+ "iters": 2000,
+ "float32": {
+  "median_us": 421.5289999365268,
+  "p10_us": 350.0331999248374,
+  "p90_us": 566.7640999263313
+ },
+ "bfloat16": {
+  "median_us": 1140.2359999692635,
+  "p10_us": 888.0720999513869,
+  "p90_us": 1445.054200098639
+ }
+}

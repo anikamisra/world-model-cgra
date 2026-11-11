@@ -1,0 +1,104 @@
+{
+ "source": "DreamerV3 @ e01491f, size1m + dmc_proprio (walker-walk), float32",
+ "config": {
+  "batch_size": 16,
+  "batch_length": 64,
+  "imag_length": 15,
+  "imag_starts": 1024,
+  "envs": 16,
+  "train_ratio": 1024.0,
+  "env_steps_per_train_step": 1.0,
+  "run_steps": 1100000.0
+ },
+ "params": {
+  "continue head": {
+   "phase": "training only",
+   "params": 41153,
+   "tensors": 5
+  },
+  "decoder": {
+   "phase": "training only",
+   "params": 51096,
+   "tensors": 15
+  },
+  "RSSM sequence model (_core)": {
+   "phase": "acting",
+   "params": 273664,
+   "tensors": 14
+  },
+  "RSSM posterior (encoder head)": {
+   "phase": "acting",
+   "params": 45312,
+   "tensors": 5
+  },
+  "RSSM prior (dynamics predictor)": {
+   "phase": "imagination",
+   "params": 45440,
+   "tensors": 8
+  },
+  "encoder (MLP)": {
+   "phase": "acting",
+   "params": 10112,
+   "tensors": 9
+  },
+  "actor": {
+   "phase": "acting",
+   "params": 50316,
+   "tensors": 13
+  },
+  "return / value normalizer statistics": {
+   "phase": "training only",
+   "params": 2,
+   "tensors": 2
+  },
+  "reward head": {
+   "phase": "training only",
+   "params": 57663,
+   "tensors": 5
+  },
+  "slow critic (EMA of critic)": {
+   "phase": "training only",
+   "params": 66111,
+   "tensors": 11
+  },
+  "critic": {
+   "phase": "training only",
+   "params": 66111,
+   "tensors": 11
+  }
+ },
+ "unmatched_params": [],
+ "trainable_params": 640867,
+ "macs": {
+  "acting_step": 375424,
+  "train_step_forward": 10908205056,
+  "train_step_forward_backward": 14543355904,
+  "train_forward_parts": {
+   "imagination: RSSM (sequence model + prior)": 4850319360,
+   "actor-critic: reward, continue, actor, critic, slow critic on imagined states": 4573888512,
+   "imagination: actor (one action per imagined step)": 817889280,
+   "world model: RSSM observe (sequence model + posterior)": 323354624,
+   "actor-critic: critic + slow critic on replayed states": 134086656,
+   "world model: reward + continue heads": 100663296,
+   "world model: decoder": 51904512,
+   "world model: RSSM prior (for the KL losses)": 46137344,
+   "world model: encoder": 9961472
+  },
+  "train_forward_backward_parts": {
+   "actor-critic: reward, continue, actor, critic, slow critic on imagined states": 7012876288,
+   "imagination: RSSM (sequence model + prior)": 4850319360,
+   "world model: RSSM observe (sequence model + posterior)": 969670656,
+   "imagination: actor (one action per imagined step)": 817889280,
+   "world model: reward + continue heads": 301989888,
+   "actor-critic: critic + slow critic on replayed states": 268173312,
+   "world model: decoder": 155713536,
+   "world model: RSSM prior (for the KL losses)": 138412032,
+   "world model: encoder": 28311552
+  }
+ },
+ "per_env_step": {
+  "acting": 375424,
+  "training": 14543355904.0,
+  "ratio": 38738.48210023867
+ }
+}

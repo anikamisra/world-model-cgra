@@ -1,0 +1,2492 @@
+{
+ "source": "DreamerV3 Agent.policy @ e01491f, size1m + dmc_proprio (walker-walk), float32, batch 1",
+ "primitives": 443,
+ "classes": {
+  "block GEMV (BlockLinear)": {
+   "prims": 2,
+   "elems": 2048,
+   "macs": 229376,
+   "primitives": {
+    "dot_general": 2
+   },
+   "sites": [
+    "rssm.py:150",
+    "rssm.py:152"
+   ]
+  },
+  "GEMV (Linear)": {
+   "prims": 13,
+   "elems": 780,
+   "macs": 146048,
+   "primitives": {
+    "dot_general": 13
+   },
+   "sites": [
+    "agent.py:125",
+    "rssm.py:141",
+    "rssm.py:143",
+    "rssm.py:145",
+    "rssm.py:170",
+    "rssm.py:222",
+    "rssm.py:84"
+   ]
+  },
+  "data movement: concat, repeat, reshape, split, cast": {
+   "prims": 44,
+   "elems": 23793,
+   "macs": 0,
+   "primitives": {
+    "broadcast_in_dim": 19,
+    "reshape": 15,
+    "concatenate": 5,
+    "slice": 3,
+    "transpose": 2
+   },
+   "sites": [
+    "agent.py:125",
+    "agent.py:51",
+    "agent.py:53",
+    "rssm.py:136",
+    "rssm.py:139",
+    "rssm.py:140",
+    "rssm.py:141",
+    "rssm.py:143",
+    "rssm.py:145",
+    "rssm.py:147",
+    "rssm.py:148",
+    "rssm.py:150",
+    "rssm.py:152",
+    "rssm.py:153",
+    "rssm.py:170",
+    "rssm.py:171",
+    "rssm.py:219",
+    "rssm.py:222",
+    "rssm.py:82",
+    "rssm.py:84"
+   ]
+  },
+  "RMSNorm: mean of squares, rsqrt, scale": {
+   "prims": 110,
+   "elems": 4674,
+   "macs": 0,
+   "primitives": {
+    "broadcast_in_dim": 22,
+    "mul": 22,
+    "integer_pow": 11,
+    "reduce_sum": 11,
+    "div": 11,
+    "name": 11,
+    "add": 11,
+    "rsqrt": 11
+   },
+   "sites": [
+    "agent.py:125",
+    "rssm.py:142",
+    "rssm.py:144",
+    "rssm.py:146",
+    "rssm.py:151",
+    "rssm.py:223",
+    "rssm.py:85"
+   ]
+  },
+  "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend": {
+   "prims": 9,
+   "elems": 4608,
+   "macs": 0,
+   "primitives": {
+    "mul": 3,
+    "logistic": 2,
+    "sub": 2,
+    "tanh": 1,
+    "add": 1
+   },
+   "sites": [
+    "rssm.py:155",
+    "rssm.py:156",
+    "rssm.py:157",
+    "rssm.py:158"
+   ]
+  },
+  "posterior sample: Gumbel-max argmax, one-hot, straight-through": {
+   "prims": 34,
+   "elems": 2952,
+   "macs": 0,
+   "primitives": {
+    "broadcast_in_dim": 5,
+    "sub": 4,
+    "add": 3,
+    "stop_gradient": 3,
+    "convert_element_type": 2,
+    "max": 2,
+    "log": 2,
+    "neg": 2,
+    "shift_right_logical": 1,
+    "or": 1,
+    "bitcast_convert_type": 1,
+    "mul": 1,
+    "argmax": 1,
+    "iota": 1,
+    "eq": 1,
+    "reduce_max": 1,
+    "exp": 1,
+    "reduce_sum": 1,
+    "div": 1
+   },
+   "sites": [
+    "rssm.py:87"
+   ]
+  },
+  "bias add": {
+   "prims": 15,
+   "elems": 2828,
+   "macs": 0,
+   "primitives": {
+    "add": 15
+   },
+   "sites": [
+    "agent.py:125",
+    "rssm.py:141",
+    "rssm.py:143",
+    "rssm.py:145",
+    "rssm.py:150",
+    "rssm.py:152",
+    "rssm.py:170",
+    "rssm.py:222",
+    "rssm.py:84"
+   ]
+  },
+  "SiLU: x sigmoid(x)": {
+   "prims": 22,
+   "elems": 2304,
+   "macs": 0,
+   "primitives": {
+    "logistic": 11,
+    "mul": 11
+   },
+   "sites": [
+    "rssm.py:151",
+    "rssm.py:223"
+   ]
+  },
+  "reset / availability masks (select)": {
+   "prims": 62,
+   "elems": 2188,
+   "macs": 0,
+   "primitives": {
+    "broadcast_in_dim": 36,
+    "select_n": 12,
+    "reduce_and": 8,
+    "ne": 4,
+    "not": 2
+   },
+   "sites": [
+    "rssm.py:219",
+    "rssm.py:76",
+    "rssm.py:77",
+    "rssm.py:78",
+    "rssm.py:79"
+   ]
+  },
+  "diagnostic: isfinite checks of the outputs (not needed in hardware)": {
+   "prims": 30,
+   "elems": 1527,
+   "macs": 0,
+   "primitives": {
+    "reduce_and": 15,
+    "is_finite": 12,
+    "broadcast_in_dim": 3
+   },
+   "sites": [
+    "agent.py:129"
+   ]
+  },
+  "posterior distribution: unimix softmax -> log probs": {
+   "prims": 15,
+   "elems": 1344,
+   "macs": 0,
+   "primitives": {
+    "broadcast_in_dim": 3,
+    "div": 2,
+    "mul": 2,
+    "reduce_max": 1,
+    "max": 1,
+    "stop_gradient": 1,
+    "sub": 1,
+    "exp": 1,
+    "reduce_sum": 1,
+    "add": 1,
+    "log": 1
+   },
+   "sites": [
+    "rssm.py:174"
+   ]
+  },
+  "RNG: key split and random bits (threefry2x32)": {
+   "prims": 40,
+   "elems": 279,
+   "macs": 0,
+   "primitives": {
+    "slice": 17,
+    "squeeze": 16,
+    "random_wrap": 3,
+    "random_bits": 2,
+    "random_split": 1,
+    "random_unwrap": 1
+   },
+   "sites": [
+    "agent.py:18",
+    "rssm.py:87"
+   ]
+  },
+  "symlog of the observation": {
+   "prims": 12,
+   "elems": 96,
+   "macs": 0,
+   "primitives": {
+    "sign": 3,
+    "abs": 3,
+    "log1p": 3,
+    "mul": 3
+   },
+   "sites": [
+    "rssm.py:219"
+   ]
+  },
+  "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps": {
+   "prims": 14,
+   "elems": 69,
+   "macs": 0,
+   "primitives": {
+    "mul": 3,
+    "broadcast_in_dim": 2,
+    "sub": 2,
+    "add": 2,
+    "shift_right_logical": 1,
+    "or": 1,
+    "bitcast_convert_type": 1,
+    "max": 1,
+    "erf_inv": 1
+   },
+   "sites": [
+    "agent.py:18"
+   ]
+  },
+  "dead code: minent / maxent entropies of the action head (unused when acting)": {
+   "prims": 10,
+   "elems": 60,
+   "macs": 0,
+   "primitives": {
+    "mul": 4,
+    "integer_pow": 2,
+    "log": 2,
+    "add": 2
+   },
+   "sites": [
+    "agent.py:125"
+   ]
+  },
+  "action head: tanh(mean); std = lo + (hi - lo) sigmoid(s + 2)": {
+   "prims": 7,
+   "elems": 42,
+   "macs": 0,
+   "primitives": {
+    "add": 2,
+    "broadcast_in_dim": 2,
+    "logistic": 1,
+    "mul": 1,
+    "tanh": 1
+   },
+   "sites": [
+    "agent.py:125"
+   ]
+  },
+  "action clip: a / max(1, |a|)": {
+   "prims": 4,
+   "elems": 24,
+   "macs": 0,
+   "primitives": {
+    "abs": 1,
+    "max": 1,
+    "stop_gradient": 1,
+    "div": 1
+   },
+   "sites": [
+    "rssm.py:137"
+   ]
+  }
+ },
+ "layers": [
+  {
+   "layer": "enc/mlp0",
+   "K": 24,
+   "N": 64,
+   "blocks": 1,
+   "macs": 1536,
+   "norm_len": 64
+  },
+  {
+   "layer": "enc/mlp1",
+   "K": 64,
+   "N": 64,
+   "blocks": 1,
+   "macs": 4096,
+   "norm_len": 64
+  },
+  {
+   "layer": "enc/mlp2",
+   "K": 64,
+   "N": 64,
+   "blocks": 1,
+   "macs": 4096,
+   "norm_len": 64
+  },
+  {
+   "layer": "dyn/dynin0",
+   "K": 512,
+   "N": 64,
+   "blocks": 1,
+   "macs": 32768,
+   "norm_len": 64
+  },
+  {
+   "layer": "dyn/dynin1",
+   "K": 128,
+   "N": 64,
+   "blocks": 1,
+   "macs": 8192,
+   "norm_len": 64
+  },
+  {
+   "layer": "dyn/dynin2",
+   "K": 6,
+   "N": 64,
+   "blocks": 1,
+   "macs": 384,
+   "norm_len": 64
+  },
+  {
+   "layer": "dyn/dynhid0",
+   "K": 256,
+   "N": 64,
+   "blocks": 8,
+   "macs": 131072,
+   "norm_len": 512
+  },
+  {
+   "layer": "dyn/dyngru",
+   "K": 64,
+   "N": 192,
+   "blocks": 8,
+   "macs": 98304,
+   "norm_len": null
+  },
+  {
+   "layer": "dyn/obs0",
+   "K": 576,
+   "N": 64,
+   "blocks": 1,
+   "macs": 36864,
+   "norm_len": 64
+  },
+  {
+   "layer": "dyn/obslogit",
+   "K": 64,
+   "N": 128,
+   "blocks": 1,
+   "macs": 8192,
+   "norm_len": null
+  },
+  {
+   "layer": "pol/mlp/linear0",
+   "K": 640,
+   "N": 64,
+   "blocks": 1,
+   "macs": 40960,
+   "norm_len": 64
+  },
+  {
+   "layer": "pol/mlp/linear1",
+   "K": 64,
+   "N": 64,
+   "blocks": 1,
+   "macs": 4096,
+   "norm_len": 64
+  },
+  {
+   "layer": "pol/mlp/linear2",
+   "K": 64,
+   "N": 64,
+   "blocks": 1,
+   "macs": 4096,
+   "norm_len": 64
+  },
+  {
+   "layer": "pol/head/action/mean",
+   "K": 64,
+   "N": 6,
+   "blocks": 1,
+   "macs": 384,
+   "norm_len": null
+  },
+  {
+   "layer": "pol/head/action/stddev",
+   "K": 64,
+   "N": 6,
+   "blocks": 1,
+   "macs": 384,
+   "norm_len": null
+  }
+ ],
+ "raw": [
+  {
+   "cls": "GEMV (Linear)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 5,
+   "elems": 204,
+   "macs": 49920
+  },
+  {
+   "cls": "GEMV (Linear)",
+   "site": "rssm.py:141",
+   "line": "x0 = self.sub('dynin0', nn.Linear, self.hidden, **self.kw)(deter)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 64,
+   "macs": 32768
+  },
+  {
+   "cls": "GEMV (Linear)",
+   "site": "rssm.py:143",
+   "line": "x1 = self.sub('dynin1', nn.Linear, self.hidden, **self.kw)(stoch)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 64,
+   "macs": 8192
+  },
+  {
+   "cls": "GEMV (Linear)",
+   "site": "rssm.py:145",
+   "line": "x2 = self.sub('dynin2', nn.Linear, self.hidden, **self.kw)(action)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 64,
+   "macs": 384
+  },
+  {
+   "cls": "GEMV (Linear)",
+   "site": "rssm.py:170",
+   "line": "x = self.sub(name, nn.Linear, self.stoch * self.classes, **kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 128,
+   "macs": 8192
+  },
+  {
+   "cls": "GEMV (Linear)",
+   "site": "rssm.py:222",
+   "line": "x = self.sub(f'mlp{i}', nn.Linear, self.units, **self.kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 3,
+   "elems": 192,
+   "macs": 9728
+  },
+  {
+   "cls": "GEMV (Linear)",
+   "site": "rssm.py:84",
+   "line": "x = self.sub(f'obs{i}', nn.Linear, self.hidden, **self.kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 64,
+   "macs": 36864
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:155",
+   "line": "reset = jax.nn.sigmoid(reset)",
+   "lib": "-",
+   "prim": "logistic",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:156",
+   "line": "cand = jnp.tanh(reset * cand)",
+   "lib": "-",
+   "prim": "mul",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:156",
+   "line": "cand = jnp.tanh(reset * cand)",
+   "lib": "-",
+   "prim": "tanh",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:157",
+   "line": "update = jax.nn.sigmoid(update - 1)",
+   "lib": "-",
+   "prim": "logistic",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:157",
+   "line": "update = jax.nn.sigmoid(update - 1)",
+   "lib": "-",
+   "prim": "sub",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:158",
+   "line": "deter = update * cand + (1 - update) * deter",
+   "lib": "-",
+   "prim": "add",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:158",
+   "line": "deter = update * cand + (1 - update) * deter",
+   "lib": "-",
+   "prim": "mul",
+   "count": 2,
+   "elems": 1024,
+   "macs": 0
+  },
+  {
+   "cls": "GRU gating: sigmoid(r), tanh(r c), sigmoid(u - 1), blend",
+   "site": "rssm.py:158",
+   "line": "deter = update * cand + (1 - update) * deter",
+   "lib": "-",
+   "prim": "sub",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 6,
+   "elems": 195,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 3,
+   "elems": 192,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 6,
+   "elems": 384,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 65,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 2,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:142",
+   "line": "x0 = nn.act(self.act)(self.sub('dynin0norm', nn.Norm, self.norm)(x0))",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 65,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 2,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:144",
+   "line": "x1 = nn.act(self.act)(self.sub('dynin1norm', nn.Norm, self.norm)(x1))",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 65,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 2,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:146",
+   "line": "x2 = nn.act(self.act)(self.sub('dynin2norm', nn.Norm, self.norm)(x2))",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 513,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 2,
+   "elems": 1024,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 6,
+   "elems": 195,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 3,
+   "elems": 192,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 6,
+   "elems": 384,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 65,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "div",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "integer_pow",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "mul",
+   "count": 2,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "name",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RMSNorm: mean of squares, rsqrt, scale",
+   "site": "rssm.py:85",
+   "line": "x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "nets.Norm.__call__",
+   "prim": "rsqrt",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "random_bits",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "random_wrap",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "-",
+   "prim": "random_split",
+   "count": 1,
+   "elems": 16,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "-",
+   "prim": "random_unwrap",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "-",
+   "prim": "random_wrap",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "-",
+   "prim": "slice",
+   "count": 17,
+   "elems": 62,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "-",
+   "prim": "squeeze",
+   "count": 16,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "random_bits",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "RNG: key split and random bits (threefry2x32)",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "random_wrap",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "SiLU: x sigmoid(x)",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "-",
+   "prim": "logistic",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "SiLU: x sigmoid(x)",
+   "site": "rssm.py:151",
+   "line": "x = nn.act(self.act)(self.sub(f'dynhid{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "-",
+   "prim": "mul",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "SiLU: x sigmoid(x)",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "-",
+   "prim": "logistic",
+   "count": 10,
+   "elems": 640,
+   "macs": 0
+  },
+  {
+   "cls": "SiLU: x sigmoid(x)",
+   "site": "rssm.py:223",
+   "line": "x = nn.act(self.act)(self.sub(f'mlp{i}norm', nn.Norm, self.norm)(x))",
+   "lib": "-",
+   "prim": "mul",
+   "count": 10,
+   "elems": 640,
+   "macs": 0
+  },
+  {
+   "cls": "action clip: a / max(1, |a|)",
+   "site": "rssm.py:137",
+   "line": "action /= sg(jnp.maximum(1, jnp.abs(action)))",
+   "lib": "-",
+   "prim": "abs",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action clip: a / max(1, |a|)",
+   "site": "rssm.py:137",
+   "line": "action /= sg(jnp.maximum(1, jnp.abs(action)))",
+   "lib": "-",
+   "prim": "div",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action clip: a / max(1, |a|)",
+   "site": "rssm.py:137",
+   "line": "action /= sg(jnp.maximum(1, jnp.abs(action)))",
+   "lib": "-",
+   "prim": "max",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action clip: a / max(1, |a|)",
+   "site": "rssm.py:137",
+   "line": "action /= sg(jnp.maximum(1, jnp.abs(action)))",
+   "lib": "-",
+   "prim": "stop_gradient",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action head: tanh(mean); std = lo + (hi - lo) sigmoid(s + 2)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "heads.Head.bounded_normal",
+   "prim": "add",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "action head: tanh(mean); std = lo + (hi - lo) sigmoid(s + 2)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "heads.Head.bounded_normal",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "action head: tanh(mean); std = lo + (hi - lo) sigmoid(s + 2)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "heads.Head.bounded_normal",
+   "prim": "logistic",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action head: tanh(mean); std = lo + (hi - lo) sigmoid(s + 2)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "heads.Head.bounded_normal",
+   "prim": "mul",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action head: tanh(mean); std = lo + (hi - lo) sigmoid(s + 2)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "heads.Head.bounded_normal",
+   "prim": "tanh",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "add",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "bitcast_convert_type",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 2,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "erf_inv",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "max",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "mul",
+   "count": 3,
+   "elems": 18,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "or",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "shift_right_logical",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "action sample: eps = sqrt(2) erfinv(u); a = mean + std eps",
+   "site": "agent.py:18",
+   "line": "sample = lambda xs: jax.tree.map(lambda x: x.sample(nj.seed()), xs)",
+   "lib": "outs.Normal.sample",
+   "prim": "sub",
+   "count": 2,
+   "elems": 7,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 5,
+   "elems": 204,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:141",
+   "line": "x0 = self.sub('dynin0', nn.Linear, self.hidden, **self.kw)(deter)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:143",
+   "line": "x1 = self.sub('dynin1', nn.Linear, self.hidden, **self.kw)(stoch)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:145",
+   "line": "x2 = self.sub('dynin2', nn.Linear, self.hidden, **self.kw)(action)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:150",
+   "line": "x = self.sub(f'dynhid{i}', nn.BlockLinear, self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:152",
+   "line": "x = self.sub('dyngru', nn.BlockLinear, 3 * self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 1536,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:170",
+   "line": "x = self.sub(name, nn.Linear, self.stoch * self.classes, **kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:222",
+   "line": "x = self.sub(f'mlp{i}', nn.Linear, self.units, **self.kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 3,
+   "elems": 192,
+   "macs": 0
+  },
+  {
+   "cls": "bias add",
+   "site": "rssm.py:84",
+   "line": "x = self.sub(f'obs{i}', nn.Linear, self.hidden, **self.kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "add",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "block GEMV (BlockLinear)",
+   "site": "rssm.py:150",
+   "line": "x = self.sub(f'dynhid{i}', nn.BlockLinear, self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 512,
+   "macs": 131072
+  },
+  {
+   "cls": "block GEMV (BlockLinear)",
+   "site": "rssm.py:152",
+   "line": "x = self.sub('dyngru', nn.BlockLinear, 3 * self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "dot_general",
+   "count": 1,
+   "elems": 1536,
+   "macs": 98304
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 5,
+   "elems": 204,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "outs.Normal.__init__",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "agent.py:51",
+   "line": "self.feat2tensor = lambda x: jnp.concatenate([",
+   "lib": "-",
+   "prim": "concatenate",
+   "count": 1,
+   "elems": 640,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "agent.py:53",
+   "line": "nn.cast(x['stoch'].reshape((*x['stoch'].shape[:-2], -1)))], -1)",
+   "lib": "-",
+   "prim": "reshape",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:136",
+   "line": "stoch = stoch.reshape((stoch.shape[0], -1))",
+   "lib": "-",
+   "prim": "reshape",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:139",
+   "line": "flat2group = lambda x: einops.rearrange(x, '... (g h) -> ... g h', g=g)",
+   "lib": "-",
+   "prim": "reshape",
+   "count": 2,
+   "elems": 2048,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:140",
+   "line": "group2flat = lambda x: einops.rearrange(x, '... g h -> ... (g h)', g=g)",
+   "lib": "-",
+   "prim": "reshape",
+   "count": 4,
+   "elems": 3584,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:141",
+   "line": "x0 = self.sub('dynin0', nn.Linear, self.hidden, **self.kw)(deter)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:143",
+   "line": "x1 = self.sub('dynin1', nn.Linear, self.hidden, **self.kw)(stoch)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:145",
+   "line": "x2 = self.sub('dynin2', nn.Linear, self.hidden, **self.kw)(action)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:147",
+   "line": "x = jnp.concatenate([x0, x1, x2], -1)[..., None, :].repeat(g, -2)",
+   "lib": "-",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 1728,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:147",
+   "line": "x = jnp.concatenate([x0, x1, x2], -1)[..., None, :].repeat(g, -2)",
+   "lib": "-",
+   "prim": "concatenate",
+   "count": 1,
+   "elems": 192,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:147",
+   "line": "x = jnp.concatenate([x0, x1, x2], -1)[..., None, :].repeat(g, -2)",
+   "lib": "-",
+   "prim": "reshape",
+   "count": 1,
+   "elems": 1536,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:148",
+   "line": "x = group2flat(jnp.concatenate([flat2group(deter), x], -1))",
+   "lib": "-",
+   "prim": "concatenate",
+   "count": 1,
+   "elems": 2048,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:150",
+   "line": "x = self.sub(f'dynhid{i}', nn.BlockLinear, self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:150",
+   "line": "x = self.sub(f'dynhid{i}', nn.BlockLinear, self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "reshape",
+   "count": 2,
+   "elems": 2560,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:150",
+   "line": "x = self.sub(f'dynhid{i}', nn.BlockLinear, self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "transpose",
+   "count": 1,
+   "elems": 512,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:152",
+   "line": "x = self.sub('dyngru', nn.BlockLinear, 3 * self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 1536,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:152",
+   "line": "x = self.sub('dyngru', nn.BlockLinear, 3 * self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "reshape",
+   "count": 2,
+   "elems": 2048,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:152",
+   "line": "x = self.sub('dyngru', nn.BlockLinear, 3 * self.deter, g, **self.kw)(x)",
+   "lib": "nets.BlockLinear.__call__",
+   "prim": "transpose",
+   "count": 1,
+   "elems": 1536,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:153",
+   "line": "gates = jnp.split(flat2group(x), 3, -1)",
+   "lib": "-",
+   "prim": "slice",
+   "count": 3,
+   "elems": 1536,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:170",
+   "line": "x = self.sub(name, nn.Linear, self.stoch * self.classes, **kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:171",
+   "line": "return x.reshape(x.shape[:-1] + (self.stoch, self.classes))",
+   "lib": "-",
+   "prim": "reshape",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.DictConcat.__call__",
+   "prim": "concatenate",
+   "count": 1,
+   "elems": 24,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.DictConcat.__call__",
+   "prim": "reshape",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:222",
+   "line": "x = self.sub(f'mlp{i}', nn.Linear, self.units, **self.kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 3,
+   "elems": 192,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:82",
+   "line": "x = tokens if self.absolute else jnp.concatenate([deter, tokens], -1)",
+   "lib": "-",
+   "prim": "concatenate",
+   "count": 1,
+   "elems": 576,
+   "macs": 0
+  },
+  {
+   "cls": "data movement: concat, repeat, reshape, split, cast",
+   "site": "rssm.py:84",
+   "line": "x = self.sub(f'obs{i}', nn.Linear, self.hidden, **self.kw)(x)",
+   "lib": "nets.Linear.__call__",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 64,
+   "macs": 0
+  },
+  {
+   "cls": "dead code: minent / maxent entropies of the action head (unused when acting)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "outs.Normal.entropy",
+   "prim": "add",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "dead code: minent / maxent entropies of the action head (unused when acting)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "outs.Normal.entropy",
+   "prim": "integer_pow",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "dead code: minent / maxent entropies of the action head (unused when acting)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "outs.Normal.entropy",
+   "prim": "log",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "dead code: minent / maxent entropies of the action head (unused when acting)",
+   "site": "agent.py:125",
+   "line": "policy = self.pol(self.feat2tensor(feat), bdims=1)",
+   "lib": "outs.Normal.entropy",
+   "prim": "mul",
+   "count": 4,
+   "elems": 24,
+   "macs": 0
+  },
+  {
+   "cls": "diagnostic: isfinite checks of the outputs (not needed in hardware)",
+   "site": "agent.py:129",
+   "line": "lambda x: jnp.isfinite(x).all(range(1, x.ndim)),",
+   "lib": "-",
+   "prim": "broadcast_in_dim",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "diagnostic: isfinite checks of the outputs (not needed in hardware)",
+   "site": "agent.py:129",
+   "line": "lambda x: jnp.isfinite(x).all(range(1, x.ndim)),",
+   "lib": "-",
+   "prim": "is_finite",
+   "count": 12,
+   "elems": 1509,
+   "macs": 0
+  },
+  {
+   "cls": "diagnostic: isfinite checks of the outputs (not needed in hardware)",
+   "site": "agent.py:129",
+   "line": "lambda x: jnp.isfinite(x).all(range(1, x.ndim)),",
+   "lib": "-",
+   "prim": "reduce_and",
+   "count": 15,
+   "elems": 15,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "add",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "broadcast_in_dim",
+   "count": 3,
+   "elems": 192,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "div",
+   "count": 2,
+   "elems": 256,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "exp",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "log",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "max",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "mul",
+   "count": 2,
+   "elems": 256,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "reduce_max",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "stop_gradient",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior distribution: unimix softmax -> log probs",
+   "site": "rssm.py:174",
+   "line": "out = embodied.jax.outs.OneHot(logits, self.unimix)",
+   "lib": "outs.Categorical.__init__",
+   "prim": "sub",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "add",
+   "count": 2,
+   "elems": 256,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "argmax",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "bitcast_convert_type",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 2,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "convert_element_type",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "log",
+   "count": 2,
+   "elems": 256,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "max",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "mul",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "neg",
+   "count": 2,
+   "elems": 256,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "or",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "shift_right_logical",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.Categorical.sample",
+   "prim": "sub",
+   "count": 2,
+   "elems": 129,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "add",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "broadcast_in_dim",
+   "count": 3,
+   "elems": 96,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "convert_element_type",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "div",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "eq",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "exp",
+   "count": 1,
+   "elems": 128,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "iota",
+   "count": 1,
+   "elems": 4,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "max",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "reduce_max",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "reduce_sum",
+   "count": 1,
+   "elems": 32,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "stop_gradient",
+   "count": 3,
+   "elems": 288,
+   "macs": 0
+  },
+  {
+   "cls": "posterior sample: Gumbel-max argmax, one-hot, straight-through",
+   "site": "rssm.py:87",
+   "line": "stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))",
+   "lib": "outs.OneHot._onehot_with_grad",
+   "prim": "sub",
+   "count": 2,
+   "elems": 256,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.available.fn",
+   "prim": "broadcast_in_dim",
+   "count": 3,
+   "elems": 3,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.available.fn",
+   "prim": "ne",
+   "count": 3,
+   "elems": 24,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.available.fn",
+   "prim": "reduce_and",
+   "count": 6,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.mask",
+   "prim": "broadcast_in_dim",
+   "count": 6,
+   "elems": 48,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.where.fn",
+   "prim": "broadcast_in_dim",
+   "count": 8,
+   "elems": 50,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.where.fn",
+   "prim": "select_n",
+   "count": 6,
+   "elems": 48,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:76",
+   "line": "deter, stoch, action = nn.mask(",
+   "lib": "nets.mask",
+   "prim": "broadcast_in_dim",
+   "count": 3,
+   "elems": 646,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:76",
+   "line": "deter, stoch, action = nn.mask(",
+   "lib": "nets.where.fn",
+   "prim": "broadcast_in_dim",
+   "count": 9,
+   "elems": 667,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:76",
+   "line": "deter, stoch, action = nn.mask(",
+   "lib": "nets.where.fn",
+   "prim": "select_n",
+   "count": 6,
+   "elems": 664,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:77",
+   "line": "(carry['deter'], carry['stoch'], action), ~reset)",
+   "lib": "-",
+   "prim": "not",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:78",
+   "line": "action = nn.DictConcat(self.act_space, 1)(action)",
+   "lib": "nets.available.fn",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:78",
+   "line": "action = nn.DictConcat(self.act_space, 1)(action)",
+   "lib": "nets.available.fn",
+   "prim": "ne",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:78",
+   "line": "action = nn.DictConcat(self.act_space, 1)(action)",
+   "lib": "nets.available.fn",
+   "prim": "reduce_and",
+   "count": 2,
+   "elems": 2,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:78",
+   "line": "action = nn.DictConcat(self.act_space, 1)(action)",
+   "lib": "nets.mask",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 12,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:78",
+   "line": "action = nn.DictConcat(self.act_space, 1)(action)",
+   "lib": "nets.where.fn",
+   "prim": "broadcast_in_dim",
+   "count": 2,
+   "elems": 2,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:79",
+   "line": "action = nn.mask(action, ~reset)",
+   "lib": "-",
+   "prim": "not",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:79",
+   "line": "action = nn.mask(action, ~reset)",
+   "lib": "nets.mask",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 6,
+   "macs": 0
+  },
+  {
+   "cls": "reset / availability masks (select)",
+   "site": "rssm.py:79",
+   "line": "action = nn.mask(action, ~reset)",
+   "lib": "nets.where.fn",
+   "prim": "broadcast_in_dim",
+   "count": 1,
+   "elems": 1,
+   "macs": 0
+  },
+  {
+   "cls": "symlog of the observation",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.symlog",
+   "prim": "abs",
+   "count": 3,
+   "elems": 24,
+   "macs": 0
+  },
+  {
+   "cls": "symlog of the observation",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.symlog",
+   "prim": "log1p",
+   "count": 3,
+   "elems": 24,
+   "macs": 0
+  },
+  {
+   "cls": "symlog of the observation",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.symlog",
+   "prim": "mul",
+   "count": 3,
+   "elems": 24,
+   "macs": 0
+  },
+  {
+   "cls": "symlog of the observation",
+   "site": "rssm.py:219",
+   "line": "x = nn.DictConcat(vspace, 1, squish=squish)(vecs)",
+   "lib": "nets.symlog",
+   "prim": "sign",
+   "count": 3,
+   "elems": 24,
+   "macs": 0
+  }
+ ]
+}

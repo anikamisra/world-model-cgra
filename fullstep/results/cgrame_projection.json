@@ -1,0 +1,265 @@
+{
+ "arrays": {
+  "gru4": {
+   "mac_kernel": "gru_mac",
+   "mac_rate": 1.4753271701284667,
+   "elementwise_cycles_per_element": 2.6875,
+   "chain_bits": 3494,
+   "run_overhead": 86.0,
+   "kernel_runs": 44,
+   "config_loads": 44,
+   "mac_cycles": 254468,
+   "elementwise_cycles": 9815,
+   "config_cycles": 153736,
+   "overhead_cycles": 3784,
+   "total_cycles": 421803,
+   "config_share": 0.36447341772583286,
+   "clock_bound_ps": 3534.76,
+   "time_us_at_bound": 1490.9725563820837,
+   "total_cycles_8arrays": 190555,
+   "time_us_8arrays_at_bound": 673.5675403477605
+  },
+  "hycube4": {
+   "mac_kernel": "gru_mac1",
+   "mac_rate": 0.9824898057088031,
+   "elementwise_cycles_per_element": 3.3984375,
+   "chain_bits": 5483,
+   "run_overhead": 88.72727272727273,
+   "kernel_runs": 44,
+   "config_loads": 44,
+   "mac_cycles": 382115,
+   "elementwise_cycles": 12411,
+   "config_cycles": 241252,
+   "overhead_cycles": 3904,
+   "total_cycles": 639682,
+   "config_share": 0.37714364324773875,
+   "clock_bound_ps": 2310.97,
+   "time_us_at_bound": 1478.28591154,
+   "total_cycles_8arrays": 294472,
+   "time_us_8arrays_at_bound": 680.5153800974999
+  }
+ },
+ "kernel_runs": [
+  {
+   "kind": "elementwise",
+   "what": "symlog",
+   "elements": 24
+  },
+  {
+   "kind": "elementwise",
+   "what": "rng",
+   "elements": 38
+  },
+  {
+   "kind": "mac",
+   "what": "enc/mlp0",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "enc/mlp0 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "enc/mlp0 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "enc/mlp1",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "enc/mlp1 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "enc/mlp1 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "enc/mlp2",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "enc/mlp2 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "enc/mlp2 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/dynin0",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynin0 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynin0 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/dynin1",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynin1 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynin1 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/dynin2",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynin2 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynin2 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/dynhid0",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynhid0 RMSNorm sum of squares",
+   "elements": 512
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/dynhid0 RMSNorm apply + SiLU",
+   "elements": 512
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/dyngru",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "GRU gate r",
+   "elements": 512
+  },
+  {
+   "kind": "elementwise",
+   "what": "GRU gate h",
+   "elements": 512
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/obs0",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/obs0 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "dyn/obs0 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "dyn/obslogit",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "softmax (max, exp, sum)",
+   "elements": 128
+  },
+  {
+   "kind": "elementwise",
+   "what": "inverse-CDF sample",
+   "elements": 128
+  },
+  {
+   "kind": "mac",
+   "what": "pol/mlp/linear0",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "pol/mlp/linear0 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "pol/mlp/linear0 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "pol/mlp/linear1",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "pol/mlp/linear1 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "pol/mlp/linear1 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "pol/mlp/linear2",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "pol/mlp/linear2 RMSNorm sum of squares",
+   "elements": 64
+  },
+  {
+   "kind": "elementwise",
+   "what": "pol/mlp/linear2 RMSNorm apply + SiLU",
+   "elements": 64
+  },
+  {
+   "kind": "mac",
+   "what": "pol/head/action/mean",
+   "elements": 0
+  },
+  {
+   "kind": "mac",
+   "what": "pol/head/action/stddev",
+   "elements": 0
+  },
+  {
+   "kind": "elementwise",
+   "what": "action head + Gaussian sample",
+   "elements": 6
+  }
+ ],
+ "dense_macs": 375424
+}

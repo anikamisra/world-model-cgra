@@ -1,0 +1,2864 @@
+[
+ {
+  "preset": "size1m",
+  "rows": 8,
+  "lanes": 8,
+  "pes": 64,
+  "clock_mhz": 500,
+  "useful_macs": 363136,
+  "dense_macs": 375424,
+  "weight_words": 378252,
+  "norm_scale_words": 1152,
+  "mac_lower_bound_cycles": 5674,
+  "in_order_cycles": 6587,
+  "overlapped_cycles": 6168,
+  "host_io_cycles": 31,
+  "in_order_us": 13.174,
+  "overlapped_us": 12.336,
+  "mac_utilization_overlapped": 0.9245559719732769,
+  "words_per_pe": 5915,
+  "bank_depth": 8192,
+  "sram_mbit": 5.7763671875,
+  "sram_mm2": 3.634176,
+  "logic_mm2_est": 0.652688,
+  "energy_uj": [
+   1.2346624,
+   3.9581823999999997
+  ],
+  "per_layer": [
+   {
+    "layer": "enc/mlp0",
+    "kind": "dense",
+    "K": 24,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 25,
+    "useful_macs": 1536,
+    "utilization": 0.96
+   },
+   {
+    "layer": "enc/mlp1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 65,
+    "useful_macs": 4096,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "enc/mlp2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 65,
+    "useful_macs": 4096,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "dyn/dynin0",
+    "kind": "dense",
+    "K": 512,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 513,
+    "useful_macs": 32768,
+    "utilization": 0.9980506822612085
+   },
+   {
+    "layer": "dyn/dynin1",
+    "kind": "dense",
+    "K": 128,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 33,
+    "useful_macs": 2048,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "dyn/dynin2",
+    "kind": "dense",
+    "K": 6,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 7,
+    "useful_macs": 384,
+    "utilization": 0.8571428571428571
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "kind": "block",
+    "K": 256,
+    "N": 64,
+    "G": 8,
+    "passes": 8,
+    "ksplit": 1,
+    "mac_cycles": 2056,
+    "useful_macs": 131072,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dyngru",
+    "kind": "block",
+    "K": 64,
+    "N": 192,
+    "G": 8,
+    "passes": 24,
+    "ksplit": 1,
+    "mac_cycles": 1560,
+    "useful_macs": 98304,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "dyn/obs0",
+    "kind": "dense",
+    "K": 576,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 577,
+    "useful_macs": 36864,
+    "utilization": 0.9982668977469671
+   },
+   {
+    "layer": "dyn/obslogit",
+    "kind": "dense",
+    "K": 64,
+    "N": 128,
+    "G": 1,
+    "passes": 2,
+    "ksplit": 1,
+    "mac_cycles": 130,
+    "useful_macs": 8192,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "kind": "dense",
+    "K": 640,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 545,
+    "useful_macs": 34816,
+    "utilization": 0.998165137614679
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 65,
+    "useful_macs": 4096,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 65,
+    "useful_macs": 4096,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "kind": "dense",
+    "K": 64,
+    "N": 12,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 17,
+    "useful_macs": 768,
+    "utilization": 0.7058823529411765
+   }
+  ],
+  "in_order_rows": [
+   {
+    "layer": "enc/mlp0",
+    "mac": 31,
+    "epilogue": 48,
+    "total": 79
+   },
+   {
+    "layer": "enc/mlp1",
+    "mac": 71,
+    "epilogue": 48,
+    "total": 119
+   },
+   {
+    "layer": "enc/mlp2",
+    "mac": 71,
+    "epilogue": 48,
+    "total": 119
+   },
+   {
+    "layer": "dyn/dynin0",
+    "mac": 519,
+    "epilogue": 48,
+    "total": 567
+   },
+   {
+    "layer": "dyn/dynin1",
+    "mac": 39,
+    "epilogue": 48,
+    "total": 87
+   },
+   {
+    "layer": "dyn/dynin2",
+    "mac": 13,
+    "epilogue": 48,
+    "total": 61
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "mac": 2062,
+    "epilogue": 160,
+    "total": 2222
+   },
+   {
+    "layer": "dyn/dyngru",
+    "mac": 1566,
+    "epilogue": 20,
+    "total": 1586
+   },
+   {
+    "layer": "dyn/obs0",
+    "mac": 583,
+    "epilogue": 48,
+    "total": 631
+   },
+   {
+    "layer": "dyn/obslogit",
+    "mac": 136,
+    "epilogue": 52,
+    "total": 188
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "mac": 551,
+    "epilogue": 48,
+    "total": 599
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "mac": 71,
+    "epilogue": 48,
+    "total": 119
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "mac": 71,
+    "epilogue": 48,
+    "total": 119
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "mac": 23,
+    "epilogue": 28,
+    "total": 51
+   }
+  ],
+  "timeline": [
+   {
+    "start": 0,
+    "end": 9,
+    "task": "symlog",
+    "unit": "epi"
+   },
+   {
+    "start": 0,
+    "end": 519,
+    "task": "d0",
+    "unit": "array"
+   },
+   {
+    "start": 519,
+    "end": 558,
+    "task": "d1",
+    "unit": "array"
+   },
+   {
+    "start": 519,
+    "end": 567,
+    "task": "d0e",
+    "unit": "epi"
+   },
+   {
+    "start": 558,
+    "end": 571,
+    "task": "d2",
+    "unit": "array"
+   },
+   {
+    "start": 567,
+    "end": 615,
+    "task": "d1e",
+    "unit": "epi"
+   },
+   {
+    "start": 571,
+    "end": 602,
+    "task": "enc0",
+    "unit": "array"
+   },
+   {
+    "start": 615,
+    "end": 663,
+    "task": "d2e",
+    "unit": "epi"
+   },
+   {
+    "start": 655,
+    "end": 2717,
+    "task": "hid",
+    "unit": "array"
+   },
+   {
+    "start": 663,
+    "end": 711,
+    "task": "enc0e",
+    "unit": "epi"
+   },
+   {
+    "start": 2717,
+    "end": 2788,
+    "task": "enc1",
+    "unit": "array"
+   },
+   {
+    "start": 2717,
+    "end": 2877,
+    "task": "hide",
+    "unit": "epi"
+   },
+   {
+    "start": 2813,
+    "end": 4379,
+    "task": "gru",
+    "unit": "array"
+   },
+   {
+    "start": 2877,
+    "end": 2925,
+    "task": "enc1e",
+    "unit": "epi"
+   },
+   {
+    "start": 4379,
+    "end": 4399,
+    "task": "grue",
+    "unit": "gate"
+   },
+   {
+    "start": 4379,
+    "end": 4450,
+    "task": "enc2",
+    "unit": "array"
+   },
+   {
+    "start": 4450,
+    "end": 4498,
+    "task": "enc2e",
+    "unit": "epi"
+   },
+   {
+    "start": 4450,
+    "end": 4969,
+    "task": "p0_h",
+    "unit": "array"
+   },
+   {
+    "start": 4969,
+    "end": 5040,
+    "task": "o_t",
+    "unit": "array"
+   },
+   {
+    "start": 5040,
+    "end": 5558,
+    "task": "o_h",
+    "unit": "array"
+   },
+   {
+    "start": 5558,
+    "end": 5606,
+    "task": "oe",
+    "unit": "epi"
+   },
+   {
+    "start": 5598,
+    "end": 5734,
+    "task": "lg",
+    "unit": "array"
+   },
+   {
+    "start": 5734,
+    "end": 5746,
+    "task": "lge",
+    "unit": "drain"
+   },
+   {
+    "start": 5746,
+    "end": 5786,
+    "task": "samp",
+    "unit": "sampler"
+   },
+   {
+    "start": 5786,
+    "end": 5824,
+    "task": "p0_z",
+    "unit": "array"
+   },
+   {
+    "start": 5824,
+    "end": 5872,
+    "task": "p0e",
+    "unit": "epi"
+   },
+   {
+    "start": 5864,
+    "end": 5935,
+    "task": "p1",
+    "unit": "array"
+   },
+   {
+    "start": 5935,
+    "end": 5983,
+    "task": "p1e",
+    "unit": "epi"
+   },
+   {
+    "start": 5975,
+    "end": 6046,
+    "task": "p2",
+    "unit": "array"
+   },
+   {
+    "start": 6046,
+    "end": 6094,
+    "task": "p2e",
+    "unit": "epi"
+   },
+   {
+    "start": 6086,
+    "end": 6109,
+    "task": "hd",
+    "unit": "array"
+   },
+   {
+    "start": 6109,
+    "end": 6137,
+    "task": "hde",
+    "unit": "act"
+   }
+  ]
+ },
+ {
+  "preset": "size1m",
+  "rows": 8,
+  "lanes": 16,
+  "pes": 128,
+  "clock_mhz": 500,
+  "useful_macs": 363136,
+  "dense_macs": 375424,
+  "weight_words": 378252,
+  "norm_scale_words": 1152,
+  "mac_lower_bound_cycles": 2837,
+  "in_order_cycles": 3854,
+  "overlapped_cycles": 3463,
+  "host_io_cycles": 31,
+  "in_order_us": 7.708,
+  "overlapped_us": 6.926,
+  "mac_utilization_overlapped": 0.8266317016317016,
+  "words_per_pe": 2963,
+  "bank_depth": 4096,
+  "sram_mbit": 5.787109375,
+  "sram_mm2": 3.6409344,
+  "logic_mm2_est": 1.077,
+  "energy_uj": [
+   1.2346624,
+   3.9581823999999997
+  ],
+  "per_layer": [
+   {
+    "layer": "enc/mlp0",
+    "kind": "dense",
+    "K": 24,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 13,
+    "useful_macs": 1536,
+    "utilization": 0.9230769230769231
+   },
+   {
+    "layer": "enc/mlp1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "enc/mlp2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "dyn/dynin0",
+    "kind": "dense",
+    "K": 512,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 257,
+    "useful_macs": 32768,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dynin1",
+    "kind": "dense",
+    "K": 128,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 17,
+    "useful_macs": 2048,
+    "utilization": 0.9411764705882353
+   },
+   {
+    "layer": "dyn/dynin2",
+    "kind": "dense",
+    "K": 6,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 4,
+    "useful_macs": 384,
+    "utilization": 0.75
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "kind": "block",
+    "K": 256,
+    "N": 64,
+    "G": 8,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 1028,
+    "useful_macs": 131072,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dyngru",
+    "kind": "block",
+    "K": 64,
+    "N": 192,
+    "G": 8,
+    "passes": 12,
+    "ksplit": 1,
+    "mac_cycles": 780,
+    "useful_macs": 98304,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "dyn/obs0",
+    "kind": "dense",
+    "K": 576,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 289,
+    "useful_macs": 36864,
+    "utilization": 0.9965397923875432
+   },
+   {
+    "layer": "dyn/obslogit",
+    "kind": "dense",
+    "K": 64,
+    "N": 128,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 65,
+    "useful_macs": 8192,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "kind": "dense",
+    "K": 640,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 273,
+    "useful_macs": 34816,
+    "utilization": 0.9963369963369964
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "kind": "dense",
+    "K": 64,
+    "N": 12,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 8,
+    "mac_cycles": 9,
+    "useful_macs": 768,
+    "utilization": 0.6666666666666666
+   }
+  ],
+  "in_order_rows": [
+   {
+    "layer": "enc/mlp0",
+    "mac": 19,
+    "epilogue": 57,
+    "total": 76
+   },
+   {
+    "layer": "enc/mlp1",
+    "mac": 39,
+    "epilogue": 57,
+    "total": 96
+   },
+   {
+    "layer": "enc/mlp2",
+    "mac": 39,
+    "epilogue": 57,
+    "total": 96
+   },
+   {
+    "layer": "dyn/dynin0",
+    "mac": 263,
+    "epilogue": 57,
+    "total": 320
+   },
+   {
+    "layer": "dyn/dynin1",
+    "mac": 23,
+    "epilogue": 57,
+    "total": 80
+   },
+   {
+    "layer": "dyn/dynin2",
+    "mac": 10,
+    "epilogue": 57,
+    "total": 67
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "mac": 1034,
+    "epilogue": 168,
+    "total": 1202
+   },
+   {
+    "layer": "dyn/dyngru",
+    "mac": 786,
+    "epilogue": 28,
+    "total": 814
+   },
+   {
+    "layer": "dyn/obs0",
+    "mac": 295,
+    "epilogue": 57,
+    "total": 352
+   },
+   {
+    "layer": "dyn/obslogit",
+    "mac": 71,
+    "epilogue": 60,
+    "total": 131
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "mac": 279,
+    "epilogue": 57,
+    "total": 336
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "mac": 39,
+    "epilogue": 57,
+    "total": 96
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "mac": 39,
+    "epilogue": 57,
+    "total": 96
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "mac": 15,
+    "epilogue": 37,
+    "total": 52
+   }
+  ],
+  "timeline": [
+   {
+    "start": 0,
+    "end": 9,
+    "task": "symlog",
+    "unit": "epi"
+   },
+   {
+    "start": 0,
+    "end": 263,
+    "task": "d0",
+    "unit": "array"
+   },
+   {
+    "start": 263,
+    "end": 286,
+    "task": "d1",
+    "unit": "array"
+   },
+   {
+    "start": 263,
+    "end": 320,
+    "task": "d0e",
+    "unit": "epi"
+   },
+   {
+    "start": 286,
+    "end": 296,
+    "task": "d2",
+    "unit": "array"
+   },
+   {
+    "start": 296,
+    "end": 315,
+    "task": "enc0",
+    "unit": "array"
+   },
+   {
+    "start": 320,
+    "end": 377,
+    "task": "d1e",
+    "unit": "epi"
+   },
+   {
+    "start": 377,
+    "end": 434,
+    "task": "d2e",
+    "unit": "epi"
+   },
+   {
+    "start": 426,
+    "end": 1460,
+    "task": "hid",
+    "unit": "array"
+   },
+   {
+    "start": 434,
+    "end": 491,
+    "task": "enc0e",
+    "unit": "epi"
+   },
+   {
+    "start": 1460,
+    "end": 1499,
+    "task": "enc1",
+    "unit": "array"
+   },
+   {
+    "start": 1460,
+    "end": 1628,
+    "task": "hide",
+    "unit": "epi"
+   },
+   {
+    "start": 1564,
+    "end": 2350,
+    "task": "gru",
+    "unit": "array"
+   },
+   {
+    "start": 1628,
+    "end": 1685,
+    "task": "enc1e",
+    "unit": "epi"
+   },
+   {
+    "start": 2350,
+    "end": 2378,
+    "task": "grue",
+    "unit": "gate"
+   },
+   {
+    "start": 2350,
+    "end": 2389,
+    "task": "enc2",
+    "unit": "array"
+   },
+   {
+    "start": 2389,
+    "end": 2446,
+    "task": "enc2e",
+    "unit": "epi"
+   },
+   {
+    "start": 2389,
+    "end": 2652,
+    "task": "p0_h",
+    "unit": "array"
+   },
+   {
+    "start": 2652,
+    "end": 2691,
+    "task": "o_t",
+    "unit": "array"
+   },
+   {
+    "start": 2691,
+    "end": 2953,
+    "task": "o_h",
+    "unit": "array"
+   },
+   {
+    "start": 2953,
+    "end": 3010,
+    "task": "oe",
+    "unit": "epi"
+   },
+   {
+    "start": 3002,
+    "end": 3073,
+    "task": "lg",
+    "unit": "array"
+   },
+   {
+    "start": 3073,
+    "end": 3093,
+    "task": "lge",
+    "unit": "drain"
+   },
+   {
+    "start": 3093,
+    "end": 3133,
+    "task": "samp",
+    "unit": "sampler"
+   },
+   {
+    "start": 3133,
+    "end": 3155,
+    "task": "p0_z",
+    "unit": "array"
+   },
+   {
+    "start": 3155,
+    "end": 3212,
+    "task": "p0e",
+    "unit": "epi"
+   },
+   {
+    "start": 3204,
+    "end": 3243,
+    "task": "p1",
+    "unit": "array"
+   },
+   {
+    "start": 3243,
+    "end": 3300,
+    "task": "p1e",
+    "unit": "epi"
+   },
+   {
+    "start": 3292,
+    "end": 3331,
+    "task": "p2",
+    "unit": "array"
+   },
+   {
+    "start": 3331,
+    "end": 3388,
+    "task": "p2e",
+    "unit": "epi"
+   },
+   {
+    "start": 3380,
+    "end": 3395,
+    "task": "hd",
+    "unit": "array"
+   },
+   {
+    "start": 3395,
+    "end": 3432,
+    "task": "hde",
+    "unit": "act"
+   }
+  ]
+ },
+ {
+  "preset": "size1m",
+  "rows": 16,
+  "lanes": 8,
+  "pes": 128,
+  "clock_mhz": 500,
+  "useful_macs": 363136,
+  "dense_macs": 375424,
+  "weight_words": 378252,
+  "norm_scale_words": 1152,
+  "mac_lower_bound_cycles": 2837,
+  "in_order_cycles": 3620,
+  "overlapped_cycles": 3332,
+  "host_io_cycles": 31,
+  "in_order_us": 7.24,
+  "overlapped_us": 6.664,
+  "mac_utilization_overlapped": 0.8594365343835202,
+  "words_per_pe": 2963,
+  "bank_depth": 4096,
+  "sram_mbit": 5.787109375,
+  "sram_mm2": 3.6409344,
+  "logic_mm2_est": 1.264376,
+  "energy_uj": [
+   1.2346624,
+   3.9581823999999997
+  ],
+  "per_layer": [
+   {
+    "layer": "enc/mlp0",
+    "kind": "dense",
+    "K": 24,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 13,
+    "useful_macs": 1536,
+    "utilization": 0.9230769230769231
+   },
+   {
+    "layer": "enc/mlp1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "enc/mlp2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "dyn/dynin0",
+    "kind": "dense",
+    "K": 512,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 257,
+    "useful_macs": 32768,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dynin1",
+    "kind": "dense",
+    "K": 128,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 17,
+    "useful_macs": 2048,
+    "utilization": 0.9411764705882353
+   },
+   {
+    "layer": "dyn/dynin2",
+    "kind": "dense",
+    "K": 6,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 4,
+    "useful_macs": 384,
+    "utilization": 0.75
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "kind": "block",
+    "K": 256,
+    "N": 64,
+    "G": 8,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 1028,
+    "useful_macs": 131072,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dyngru",
+    "kind": "block",
+    "K": 64,
+    "N": 192,
+    "G": 8,
+    "passes": 12,
+    "ksplit": 1,
+    "mac_cycles": 780,
+    "useful_macs": 98304,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "dyn/obs0",
+    "kind": "dense",
+    "K": 576,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 289,
+    "useful_macs": 36864,
+    "utilization": 0.9965397923875432
+   },
+   {
+    "layer": "dyn/obslogit",
+    "kind": "dense",
+    "K": 64,
+    "N": 128,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 65,
+    "useful_macs": 8192,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "kind": "dense",
+    "K": 640,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 273,
+    "useful_macs": 34816,
+    "utilization": 0.9963369963369964
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 4096,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "kind": "dense",
+    "K": 64,
+    "N": 12,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 8,
+    "mac_cycles": 9,
+    "useful_macs": 768,
+    "utilization": 0.6666666666666666
+   }
+  ],
+  "in_order_rows": [
+   {
+    "layer": "enc/mlp0",
+    "mac": 19,
+    "epilogue": 43,
+    "total": 62
+   },
+   {
+    "layer": "enc/mlp1",
+    "mac": 39,
+    "epilogue": 43,
+    "total": 82
+   },
+   {
+    "layer": "enc/mlp2",
+    "mac": 39,
+    "epilogue": 43,
+    "total": 82
+   },
+   {
+    "layer": "dyn/dynin0",
+    "mac": 263,
+    "epilogue": 43,
+    "total": 306
+   },
+   {
+    "layer": "dyn/dynin1",
+    "mac": 23,
+    "epilogue": 43,
+    "total": 66
+   },
+   {
+    "layer": "dyn/dynin2",
+    "mac": 10,
+    "epilogue": 43,
+    "total": 53
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "mac": 1034,
+    "epilogue": 98,
+    "total": 1132
+   },
+   {
+    "layer": "dyn/dyngru",
+    "mac": 786,
+    "epilogue": 20,
+    "total": 806
+   },
+   {
+    "layer": "dyn/obs0",
+    "mac": 295,
+    "epilogue": 43,
+    "total": 338
+   },
+   {
+    "layer": "dyn/obslogit",
+    "mac": 71,
+    "epilogue": 53,
+    "total": 124
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "mac": 279,
+    "epilogue": 43,
+    "total": 322
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "mac": 39,
+    "epilogue": 43,
+    "total": 82
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "mac": 39,
+    "epilogue": 43,
+    "total": 82
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "mac": 15,
+    "epilogue": 29,
+    "total": 44
+   }
+  ],
+  "timeline": [
+   {
+    "start": 0,
+    "end": 8,
+    "task": "symlog",
+    "unit": "epi"
+   },
+   {
+    "start": 0,
+    "end": 263,
+    "task": "d0",
+    "unit": "array"
+   },
+   {
+    "start": 263,
+    "end": 286,
+    "task": "d1",
+    "unit": "array"
+   },
+   {
+    "start": 263,
+    "end": 306,
+    "task": "d0e",
+    "unit": "epi"
+   },
+   {
+    "start": 286,
+    "end": 296,
+    "task": "d2",
+    "unit": "array"
+   },
+   {
+    "start": 296,
+    "end": 315,
+    "task": "enc0",
+    "unit": "array"
+   },
+   {
+    "start": 306,
+    "end": 349,
+    "task": "d1e",
+    "unit": "epi"
+   },
+   {
+    "start": 349,
+    "end": 392,
+    "task": "d2e",
+    "unit": "epi"
+   },
+   {
+    "start": 388,
+    "end": 1422,
+    "task": "hid",
+    "unit": "array"
+   },
+   {
+    "start": 392,
+    "end": 435,
+    "task": "enc0e",
+    "unit": "epi"
+   },
+   {
+    "start": 1422,
+    "end": 1461,
+    "task": "enc1",
+    "unit": "array"
+   },
+   {
+    "start": 1422,
+    "end": 1520,
+    "task": "hide",
+    "unit": "epi"
+   },
+   {
+    "start": 1488,
+    "end": 2274,
+    "task": "gru",
+    "unit": "array"
+   },
+   {
+    "start": 1520,
+    "end": 1563,
+    "task": "enc1e",
+    "unit": "epi"
+   },
+   {
+    "start": 2274,
+    "end": 2294,
+    "task": "grue",
+    "unit": "gate"
+   },
+   {
+    "start": 2274,
+    "end": 2313,
+    "task": "enc2",
+    "unit": "array"
+   },
+   {
+    "start": 2313,
+    "end": 2356,
+    "task": "enc2e",
+    "unit": "epi"
+   },
+   {
+    "start": 2313,
+    "end": 2576,
+    "task": "p0_h",
+    "unit": "array"
+   },
+   {
+    "start": 2576,
+    "end": 2615,
+    "task": "o_t",
+    "unit": "array"
+   },
+   {
+    "start": 2615,
+    "end": 2877,
+    "task": "o_h",
+    "unit": "array"
+   },
+   {
+    "start": 2877,
+    "end": 2920,
+    "task": "oe",
+    "unit": "epi"
+   },
+   {
+    "start": 2916,
+    "end": 2987,
+    "task": "lg",
+    "unit": "array"
+   },
+   {
+    "start": 2987,
+    "end": 3000,
+    "task": "lge",
+    "unit": "drain"
+   },
+   {
+    "start": 3000,
+    "end": 3040,
+    "task": "samp",
+    "unit": "sampler"
+   },
+   {
+    "start": 3040,
+    "end": 3062,
+    "task": "p0_z",
+    "unit": "array"
+   },
+   {
+    "start": 3062,
+    "end": 3105,
+    "task": "p0e",
+    "unit": "epi"
+   },
+   {
+    "start": 3101,
+    "end": 3140,
+    "task": "p1",
+    "unit": "array"
+   },
+   {
+    "start": 3140,
+    "end": 3183,
+    "task": "p1e",
+    "unit": "epi"
+   },
+   {
+    "start": 3179,
+    "end": 3218,
+    "task": "p2",
+    "unit": "array"
+   },
+   {
+    "start": 3218,
+    "end": 3261,
+    "task": "p2e",
+    "unit": "epi"
+   },
+   {
+    "start": 3257,
+    "end": 3272,
+    "task": "hd",
+    "unit": "array"
+   },
+   {
+    "start": 3272,
+    "end": 3301,
+    "task": "hde",
+    "unit": "act"
+   }
+  ]
+ },
+ {
+  "preset": "size1m",
+  "rows": 16,
+  "lanes": 16,
+  "pes": 256,
+  "clock_mhz": 500,
+  "useful_macs": 363136,
+  "dense_macs": 375424,
+  "weight_words": 378252,
+  "norm_scale_words": 1152,
+  "mac_lower_bound_cycles": 1419,
+  "in_order_cycles": 2317,
+  "overlapped_cycles": 2030,
+  "host_io_cycles": 31,
+  "in_order_us": 4.634,
+  "overlapped_us": 4.06,
+  "mac_utilization_overlapped": 0.7096048024012006,
+  "words_per_pe": 1488,
+  "bank_depth": 2048,
+  "sram_mbit": 5.8125,
+  "sram_mm2": 3.6569087999999996,
+  "logic_mm2_est": 2.113,
+  "energy_uj": [
+   1.2346624,
+   3.9581823999999997
+  ],
+  "per_layer": [
+   {
+    "layer": "enc/mlp0",
+    "kind": "dense",
+    "K": 24,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 7,
+    "useful_macs": 1536,
+    "utilization": 0.8571428571428571
+   },
+   {
+    "layer": "enc/mlp1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 17,
+    "useful_macs": 4096,
+    "utilization": 0.9411764705882353
+   },
+   {
+    "layer": "enc/mlp2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 17,
+    "useful_macs": 4096,
+    "utilization": 0.9411764705882353
+   },
+   {
+    "layer": "dyn/dynin0",
+    "kind": "dense",
+    "K": 512,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 129,
+    "useful_macs": 32768,
+    "utilization": 0.9922480620155039
+   },
+   {
+    "layer": "dyn/dynin1",
+    "kind": "dense",
+    "K": 128,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 9,
+    "useful_macs": 2048,
+    "utilization": 0.8888888888888888
+   },
+   {
+    "layer": "dyn/dynin2",
+    "kind": "dense",
+    "K": 6,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 3,
+    "useful_macs": 384,
+    "utilization": 0.5
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "kind": "block",
+    "K": 256,
+    "N": 64,
+    "G": 8,
+    "passes": 2,
+    "ksplit": 1,
+    "mac_cycles": 514,
+    "useful_macs": 131072,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dyngru",
+    "kind": "block",
+    "K": 64,
+    "N": 192,
+    "G": 8,
+    "passes": 6,
+    "ksplit": 1,
+    "mac_cycles": 390,
+    "useful_macs": 98304,
+    "utilization": 0.9846153846153847
+   },
+   {
+    "layer": "dyn/obs0",
+    "kind": "dense",
+    "K": 576,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 145,
+    "useful_macs": 36864,
+    "utilization": 0.993103448275862
+   },
+   {
+    "layer": "dyn/obslogit",
+    "kind": "dense",
+    "K": 64,
+    "N": 128,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 2,
+    "mac_cycles": 33,
+    "useful_macs": 8192,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "kind": "dense",
+    "K": 640,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 137,
+    "useful_macs": 34816,
+    "utilization": 0.9927007299270073
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 17,
+    "useful_macs": 4096,
+    "utilization": 0.9411764705882353
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "kind": "dense",
+    "K": 64,
+    "N": 64,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 17,
+    "useful_macs": 4096,
+    "utilization": 0.9411764705882353
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "kind": "dense",
+    "K": 64,
+    "N": 12,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 16,
+    "mac_cycles": 5,
+    "useful_macs": 768,
+    "utilization": 0.6
+   }
+  ],
+  "in_order_rows": [
+   {
+    "layer": "enc/mlp0",
+    "mac": 13,
+    "epilogue": 52,
+    "total": 65
+   },
+   {
+    "layer": "enc/mlp1",
+    "mac": 23,
+    "epilogue": 52,
+    "total": 75
+   },
+   {
+    "layer": "enc/mlp2",
+    "mac": 23,
+    "epilogue": 52,
+    "total": 75
+   },
+   {
+    "layer": "dyn/dynin0",
+    "mac": 135,
+    "epilogue": 52,
+    "total": 187
+   },
+   {
+    "layer": "dyn/dynin1",
+    "mac": 15,
+    "epilogue": 52,
+    "total": 67
+   },
+   {
+    "layer": "dyn/dynin2",
+    "mac": 9,
+    "epilogue": 52,
+    "total": 61
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "mac": 520,
+    "epilogue": 106,
+    "total": 626
+   },
+   {
+    "layer": "dyn/dyngru",
+    "mac": 396,
+    "epilogue": 28,
+    "total": 424
+   },
+   {
+    "layer": "dyn/obs0",
+    "mac": 151,
+    "epilogue": 52,
+    "total": 203
+   },
+   {
+    "layer": "dyn/obslogit",
+    "mac": 39,
+    "epilogue": 62,
+    "total": 101
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "mac": 143,
+    "epilogue": 52,
+    "total": 195
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "mac": 23,
+    "epilogue": 52,
+    "total": 75
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "mac": 23,
+    "epilogue": 52,
+    "total": 75
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "mac": 11,
+    "epilogue": 38,
+    "total": 49
+   }
+  ],
+  "timeline": [
+   {
+    "start": 0,
+    "end": 8,
+    "task": "symlog",
+    "unit": "epi"
+   },
+   {
+    "start": 0,
+    "end": 135,
+    "task": "d0",
+    "unit": "array"
+   },
+   {
+    "start": 135,
+    "end": 150,
+    "task": "d1",
+    "unit": "array"
+   },
+   {
+    "start": 135,
+    "end": 187,
+    "task": "d0e",
+    "unit": "epi"
+   },
+   {
+    "start": 150,
+    "end": 159,
+    "task": "d2",
+    "unit": "array"
+   },
+   {
+    "start": 159,
+    "end": 172,
+    "task": "enc0",
+    "unit": "array"
+   },
+   {
+    "start": 187,
+    "end": 239,
+    "task": "d1e",
+    "unit": "epi"
+   },
+   {
+    "start": 239,
+    "end": 291,
+    "task": "d2e",
+    "unit": "epi"
+   },
+   {
+    "start": 287,
+    "end": 807,
+    "task": "hid",
+    "unit": "array"
+   },
+   {
+    "start": 291,
+    "end": 343,
+    "task": "enc0e",
+    "unit": "epi"
+   },
+   {
+    "start": 807,
+    "end": 830,
+    "task": "enc1",
+    "unit": "array"
+   },
+   {
+    "start": 807,
+    "end": 913,
+    "task": "hide",
+    "unit": "epi"
+   },
+   {
+    "start": 881,
+    "end": 1277,
+    "task": "gru",
+    "unit": "array"
+   },
+   {
+    "start": 913,
+    "end": 965,
+    "task": "enc1e",
+    "unit": "epi"
+   },
+   {
+    "start": 1277,
+    "end": 1300,
+    "task": "enc2",
+    "unit": "array"
+   },
+   {
+    "start": 1277,
+    "end": 1305,
+    "task": "grue",
+    "unit": "gate"
+   },
+   {
+    "start": 1300,
+    "end": 1352,
+    "task": "enc2e",
+    "unit": "epi"
+   },
+   {
+    "start": 1305,
+    "end": 1440,
+    "task": "p0_h",
+    "unit": "array"
+   },
+   {
+    "start": 1440,
+    "end": 1463,
+    "task": "o_t",
+    "unit": "array"
+   },
+   {
+    "start": 1463,
+    "end": 1597,
+    "task": "o_h",
+    "unit": "array"
+   },
+   {
+    "start": 1597,
+    "end": 1649,
+    "task": "oe",
+    "unit": "epi"
+   },
+   {
+    "start": 1645,
+    "end": 1684,
+    "task": "lg",
+    "unit": "array"
+   },
+   {
+    "start": 1684,
+    "end": 1706,
+    "task": "lge",
+    "unit": "drain"
+   },
+   {
+    "start": 1706,
+    "end": 1746,
+    "task": "samp",
+    "unit": "sampler"
+   },
+   {
+    "start": 1746,
+    "end": 1760,
+    "task": "p0_z",
+    "unit": "array"
+   },
+   {
+    "start": 1760,
+    "end": 1812,
+    "task": "p0e",
+    "unit": "epi"
+   },
+   {
+    "start": 1808,
+    "end": 1831,
+    "task": "p1",
+    "unit": "array"
+   },
+   {
+    "start": 1831,
+    "end": 1883,
+    "task": "p1e",
+    "unit": "epi"
+   },
+   {
+    "start": 1879,
+    "end": 1902,
+    "task": "p2",
+    "unit": "array"
+   },
+   {
+    "start": 1902,
+    "end": 1954,
+    "task": "p2e",
+    "unit": "epi"
+   },
+   {
+    "start": 1950,
+    "end": 1961,
+    "task": "hd",
+    "unit": "array"
+   },
+   {
+    "start": 1961,
+    "end": 1999,
+    "task": "hde",
+    "unit": "act"
+   }
+  ]
+ },
+ {
+  "preset": "size12m",
+  "rows": 8,
+  "lanes": 8,
+  "pes": 64,
+  "clock_mhz": 500,
+  "useful_macs": 5728768,
+  "dense_macs": 5974528,
+  "weight_words": 5985804,
+  "norm_scale_words": 4608,
+  "mac_lower_bound_cycles": 89512,
+  "in_order_cycles": 91433,
+  "overlapped_cycles": 90188,
+  "host_io_cycles": 31,
+  "in_order_us": 182.866,
+  "overlapped_us": 180.376,
+  "mac_utilization_overlapped": 0.9928458134143772,
+  "words_per_pe": 93545,
+  "bank_depth": 131072,
+  "sram_mbit": 91.3525390625,
+  "sram_mm2": 57.474048,
+  "logic_mm2_est": 0.652688,
+  "energy_uj": [
+   19.477811199999998,
+   62.4435712
+  ],
+  "per_layer": [
+   {
+    "layer": "enc/mlp0",
+    "kind": "dense",
+    "K": 24,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 100,
+    "useful_macs": 6144,
+    "utilization": 0.96
+   },
+   {
+    "layer": "enc/mlp1",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 1028,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "enc/mlp2",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 1028,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dynin0",
+    "kind": "dense",
+    "K": 2048,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 8196,
+    "useful_macs": 524288,
+    "utilization": 0.9995119570522206
+   },
+   {
+    "layer": "dyn/dynin1",
+    "kind": "dense",
+    "K": 512,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 132,
+    "useful_macs": 8192,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "dyn/dynin2",
+    "kind": "dense",
+    "K": 6,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 28,
+    "useful_macs": 1536,
+    "utilization": 0.8571428571428571
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "kind": "block",
+    "K": 1024,
+    "N": 256,
+    "G": 8,
+    "passes": 32,
+    "ksplit": 1,
+    "mac_cycles": 32800,
+    "useful_macs": 2097152,
+    "utilization": 0.9990243902439024
+   },
+   {
+    "layer": "dyn/dyngru",
+    "kind": "block",
+    "K": 256,
+    "N": 768,
+    "G": 8,
+    "passes": 96,
+    "ksplit": 1,
+    "mac_cycles": 24672,
+    "useful_macs": 1572864,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/obs0",
+    "kind": "dense",
+    "K": 2304,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 9220,
+    "useful_macs": 589824,
+    "utilization": 0.9995661605206074
+   },
+   {
+    "layer": "dyn/obslogit",
+    "kind": "dense",
+    "K": 256,
+    "N": 512,
+    "G": 1,
+    "passes": 8,
+    "ksplit": 1,
+    "mac_cycles": 2056,
+    "useful_macs": 131072,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "kind": "dense",
+    "K": 2560,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 8324,
+    "useful_macs": 532480,
+    "utilization": 0.9995194617972128
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 1028,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 4,
+    "ksplit": 1,
+    "mac_cycles": 1028,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "kind": "dense",
+    "K": 256,
+    "N": 12,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 4,
+    "mac_cycles": 65,
+    "useful_macs": 3072,
+    "utilization": 0.7384615384615385
+   }
+  ],
+  "in_order_rows": [
+   {
+    "layer": "enc/mlp0",
+    "mac": 106,
+    "epilogue": 96,
+    "total": 202
+   },
+   {
+    "layer": "enc/mlp1",
+    "mac": 1034,
+    "epilogue": 96,
+    "total": 1130
+   },
+   {
+    "layer": "enc/mlp2",
+    "mac": 1034,
+    "epilogue": 96,
+    "total": 1130
+   },
+   {
+    "layer": "dyn/dynin0",
+    "mac": 8202,
+    "epilogue": 96,
+    "total": 8298
+   },
+   {
+    "layer": "dyn/dynin1",
+    "mac": 138,
+    "epilogue": 96,
+    "total": 234
+   },
+   {
+    "layer": "dyn/dynin2",
+    "mac": 34,
+    "epilogue": 96,
+    "total": 130
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "mac": 32806,
+    "epilogue": 544,
+    "total": 33350
+   },
+   {
+    "layer": "dyn/dyngru",
+    "mac": 24678,
+    "epilogue": 20,
+    "total": 24698
+   },
+   {
+    "layer": "dyn/obs0",
+    "mac": 9226,
+    "epilogue": 96,
+    "total": 9322
+   },
+   {
+    "layer": "dyn/obslogit",
+    "mac": 2062,
+    "epilogue": 52,
+    "total": 2114
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "mac": 8330,
+    "epilogue": 96,
+    "total": 8426
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "mac": 1034,
+    "epilogue": 96,
+    "total": 1130
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "mac": 1034,
+    "epilogue": 96,
+    "total": 1130
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "mac": 71,
+    "epilogue": 28,
+    "total": 99
+   }
+  ],
+  "timeline": [
+   {
+    "start": 0,
+    "end": 9,
+    "task": "symlog",
+    "unit": "epi"
+   },
+   {
+    "start": 0,
+    "end": 8202,
+    "task": "d0",
+    "unit": "array"
+   },
+   {
+    "start": 8202,
+    "end": 8298,
+    "task": "d0e",
+    "unit": "epi"
+   },
+   {
+    "start": 8202,
+    "end": 8340,
+    "task": "d1",
+    "unit": "array"
+   },
+   {
+    "start": 8340,
+    "end": 8374,
+    "task": "d2",
+    "unit": "array"
+   },
+   {
+    "start": 8340,
+    "end": 8436,
+    "task": "d1e",
+    "unit": "epi"
+   },
+   {
+    "start": 8374,
+    "end": 8480,
+    "task": "enc0",
+    "unit": "array"
+   },
+   {
+    "start": 8436,
+    "end": 8532,
+    "task": "d2e",
+    "unit": "epi"
+   },
+   {
+    "start": 8500,
+    "end": 41306,
+    "task": "hid",
+    "unit": "array"
+   },
+   {
+    "start": 8532,
+    "end": 8628,
+    "task": "enc0e",
+    "unit": "epi"
+   },
+   {
+    "start": 41306,
+    "end": 41850,
+    "task": "hide",
+    "unit": "epi"
+   },
+   {
+    "start": 41306,
+    "end": 42340,
+    "task": "enc1",
+    "unit": "array"
+   },
+   {
+    "start": 42340,
+    "end": 42436,
+    "task": "enc1e",
+    "unit": "epi"
+   },
+   {
+    "start": 42340,
+    "end": 67018,
+    "task": "gru",
+    "unit": "array"
+   },
+   {
+    "start": 67018,
+    "end": 67038,
+    "task": "grue",
+    "unit": "gate"
+   },
+   {
+    "start": 67018,
+    "end": 68052,
+    "task": "enc2",
+    "unit": "array"
+   },
+   {
+    "start": 68052,
+    "end": 68148,
+    "task": "enc2e",
+    "unit": "epi"
+   },
+   {
+    "start": 68052,
+    "end": 76254,
+    "task": "p0_h",
+    "unit": "array"
+   },
+   {
+    "start": 76254,
+    "end": 77288,
+    "task": "o_t",
+    "unit": "array"
+   },
+   {
+    "start": 77288,
+    "end": 85486,
+    "task": "o_h",
+    "unit": "array"
+   },
+   {
+    "start": 85486,
+    "end": 85582,
+    "task": "oe",
+    "unit": "epi"
+   },
+   {
+    "start": 85550,
+    "end": 87612,
+    "task": "lg",
+    "unit": "array"
+   },
+   {
+    "start": 87612,
+    "end": 87624,
+    "task": "lge",
+    "unit": "drain"
+   },
+   {
+    "start": 87624,
+    "end": 87664,
+    "task": "samp",
+    "unit": "sampler"
+   },
+   {
+    "start": 87664,
+    "end": 87798,
+    "task": "p0_z",
+    "unit": "array"
+   },
+   {
+    "start": 87798,
+    "end": 87894,
+    "task": "p0e",
+    "unit": "epi"
+   },
+   {
+    "start": 87862,
+    "end": 88896,
+    "task": "p1",
+    "unit": "array"
+   },
+   {
+    "start": 88896,
+    "end": 88992,
+    "task": "p1e",
+    "unit": "epi"
+   },
+   {
+    "start": 88960,
+    "end": 89994,
+    "task": "p2",
+    "unit": "array"
+   },
+   {
+    "start": 89994,
+    "end": 90090,
+    "task": "p2e",
+    "unit": "epi"
+   },
+   {
+    "start": 90058,
+    "end": 90129,
+    "task": "hd",
+    "unit": "array"
+   },
+   {
+    "start": 90129,
+    "end": 90157,
+    "task": "hde",
+    "unit": "act"
+   }
+  ]
+ },
+ {
+  "preset": "size12m",
+  "rows": 16,
+  "lanes": 16,
+  "pes": 256,
+  "clock_mhz": 500,
+  "useful_macs": 5728768,
+  "dense_macs": 5974528,
+  "weight_words": 5985804,
+  "norm_scale_words": 4608,
+  "mac_lower_bound_cycles": 22378,
+  "in_order_cycles": 23715,
+  "overlapped_cycles": 23008,
+  "host_io_cycles": 31,
+  "in_order_us": 47.43,
+  "overlapped_us": 46.016,
+  "mac_utilization_overlapped": 0.9739304521913218,
+  "words_per_pe": 23387,
+  "bank_depth": 32768,
+  "sram_mbit": 91.35546875,
+  "sram_mm2": 57.47589119999999,
+  "logic_mm2_est": 2.113,
+  "energy_uj": [
+   19.477811199999998,
+   62.4435712
+  ],
+  "per_layer": [
+   {
+    "layer": "enc/mlp0",
+    "kind": "dense",
+    "K": 24,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 25,
+    "useful_macs": 6144,
+    "utilization": 0.96
+   },
+   {
+    "layer": "enc/mlp1",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 257,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "enc/mlp2",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 257,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/dynin0",
+    "kind": "dense",
+    "K": 2048,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 2049,
+    "useful_macs": 524288,
+    "utilization": 0.9995119570522206
+   },
+   {
+    "layer": "dyn/dynin1",
+    "kind": "dense",
+    "K": 512,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 33,
+    "useful_macs": 8192,
+    "utilization": 0.9696969696969697
+   },
+   {
+    "layer": "dyn/dynin2",
+    "kind": "dense",
+    "K": 6,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 7,
+    "useful_macs": 1536,
+    "utilization": 0.8571428571428571
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "kind": "block",
+    "K": 1024,
+    "N": 256,
+    "G": 8,
+    "passes": 8,
+    "ksplit": 1,
+    "mac_cycles": 8200,
+    "useful_macs": 2097152,
+    "utilization": 0.9990243902439024
+   },
+   {
+    "layer": "dyn/dyngru",
+    "kind": "block",
+    "K": 256,
+    "N": 768,
+    "G": 8,
+    "passes": 24,
+    "ksplit": 1,
+    "mac_cycles": 6168,
+    "useful_macs": 1572864,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "dyn/obs0",
+    "kind": "dense",
+    "K": 2304,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 2305,
+    "useful_macs": 589824,
+    "utilization": 0.9995661605206074
+   },
+   {
+    "layer": "dyn/obslogit",
+    "kind": "dense",
+    "K": 256,
+    "N": 512,
+    "G": 1,
+    "passes": 2,
+    "ksplit": 1,
+    "mac_cycles": 514,
+    "useful_macs": 131072,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "kind": "dense",
+    "K": 2560,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 2081,
+    "useful_macs": 532480,
+    "utilization": 0.9995194617972128
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 257,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "kind": "dense",
+    "K": 256,
+    "N": 256,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 1,
+    "mac_cycles": 257,
+    "useful_macs": 65536,
+    "utilization": 0.9961089494163424
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "kind": "dense",
+    "K": 256,
+    "N": 12,
+    "G": 1,
+    "passes": 1,
+    "ksplit": 16,
+    "mac_cycles": 17,
+    "useful_macs": 3072,
+    "utilization": 0.7058823529411765
+   }
+  ],
+  "in_order_rows": [
+   {
+    "layer": "enc/mlp0",
+    "mac": 31,
+    "epilogue": 74,
+    "total": 105
+   },
+   {
+    "layer": "enc/mlp1",
+    "mac": 263,
+    "epilogue": 74,
+    "total": 337
+   },
+   {
+    "layer": "enc/mlp2",
+    "mac": 263,
+    "epilogue": 74,
+    "total": 337
+   },
+   {
+    "layer": "dyn/dynin0",
+    "mac": 2055,
+    "epilogue": 74,
+    "total": 2129
+   },
+   {
+    "layer": "dyn/dynin1",
+    "mac": 39,
+    "epilogue": 74,
+    "total": 113
+   },
+   {
+    "layer": "dyn/dynin2",
+    "mac": 13,
+    "epilogue": 74,
+    "total": 87
+   },
+   {
+    "layer": "dyn/dynhid0",
+    "mac": 8206,
+    "epilogue": 298,
+    "total": 8504
+   },
+   {
+    "layer": "dyn/dyngru",
+    "mac": 6174,
+    "epilogue": 28,
+    "total": 6202
+   },
+   {
+    "layer": "dyn/obs0",
+    "mac": 2311,
+    "epilogue": 74,
+    "total": 2385
+   },
+   {
+    "layer": "dyn/obslogit",
+    "mac": 520,
+    "epilogue": 61,
+    "total": 581
+   },
+   {
+    "layer": "pol/mlp/linear0",
+    "mac": 2087,
+    "epilogue": 74,
+    "total": 2161
+   },
+   {
+    "layer": "pol/mlp/linear1",
+    "mac": 263,
+    "epilogue": 74,
+    "total": 337
+   },
+   {
+    "layer": "pol/mlp/linear2",
+    "mac": 263,
+    "epilogue": 74,
+    "total": 337
+   },
+   {
+    "layer": "pol/head (mean+stddev)",
+    "mac": 23,
+    "epilogue": 38,
+    "total": 61
+   }
+  ],
+  "timeline": [
+   {
+    "start": 0,
+    "end": 8,
+    "task": "symlog",
+    "unit": "epi"
+   },
+   {
+    "start": 0,
+    "end": 2055,
+    "task": "d0",
+    "unit": "array"
+   },
+   {
+    "start": 2055,
+    "end": 2094,
+    "task": "d1",
+    "unit": "array"
+   },
+   {
+    "start": 2055,
+    "end": 2129,
+    "task": "d0e",
+    "unit": "epi"
+   },
+   {
+    "start": 2094,
+    "end": 2107,
+    "task": "d2",
+    "unit": "array"
+   },
+   {
+    "start": 2107,
+    "end": 2138,
+    "task": "enc0",
+    "unit": "array"
+   },
+   {
+    "start": 2129,
+    "end": 2203,
+    "task": "d1e",
+    "unit": "epi"
+   },
+   {
+    "start": 2203,
+    "end": 2277,
+    "task": "d2e",
+    "unit": "epi"
+   },
+   {
+    "start": 2261,
+    "end": 10467,
+    "task": "hid",
+    "unit": "array"
+   },
+   {
+    "start": 2277,
+    "end": 2351,
+    "task": "enc0e",
+    "unit": "epi"
+   },
+   {
+    "start": 10467,
+    "end": 10730,
+    "task": "enc1",
+    "unit": "array"
+   },
+   {
+    "start": 10467,
+    "end": 10765,
+    "task": "hide",
+    "unit": "epi"
+   },
+   {
+    "start": 10730,
+    "end": 16904,
+    "task": "gru",
+    "unit": "array"
+   },
+   {
+    "start": 10765,
+    "end": 10839,
+    "task": "enc1e",
+    "unit": "epi"
+   },
+   {
+    "start": 16904,
+    "end": 16932,
+    "task": "grue",
+    "unit": "gate"
+   },
+   {
+    "start": 16904,
+    "end": 17167,
+    "task": "enc2",
+    "unit": "array"
+   },
+   {
+    "start": 17167,
+    "end": 17241,
+    "task": "enc2e",
+    "unit": "epi"
+   },
+   {
+    "start": 17167,
+    "end": 19222,
+    "task": "p0_h",
+    "unit": "array"
+   },
+   {
+    "start": 19222,
+    "end": 19485,
+    "task": "o_t",
+    "unit": "array"
+   },
+   {
+    "start": 19485,
+    "end": 21539,
+    "task": "o_h",
+    "unit": "array"
+   },
+   {
+    "start": 21539,
+    "end": 21613,
+    "task": "oe",
+    "unit": "epi"
+   },
+   {
+    "start": 21597,
+    "end": 22117,
+    "task": "lg",
+    "unit": "array"
+   },
+   {
+    "start": 22117,
+    "end": 22138,
+    "task": "lge",
+    "unit": "drain"
+   },
+   {
+    "start": 22138,
+    "end": 22178,
+    "task": "samp",
+    "unit": "sampler"
+   },
+   {
+    "start": 22178,
+    "end": 22216,
+    "task": "p0_z",
+    "unit": "array"
+   },
+   {
+    "start": 22216,
+    "end": 22290,
+    "task": "p0e",
+    "unit": "epi"
+   },
+   {
+    "start": 22274,
+    "end": 22537,
+    "task": "p1",
+    "unit": "array"
+   },
+   {
+    "start": 22537,
+    "end": 22611,
+    "task": "p1e",
+    "unit": "epi"
+   },
+   {
+    "start": 22595,
+    "end": 22858,
+    "task": "p2",
+    "unit": "array"
+   },
+   {
+    "start": 22858,
+    "end": 22932,
+    "task": "p2e",
+    "unit": "epi"
+   },
+   {
+    "start": 22916,
+    "end": 22939,
+    "task": "hd",
+    "unit": "array"
+   },
+   {
+    "start": 22939,
+    "end": 22977,
+    "task": "hde",
+    "unit": "act"
+   }
+  ]
+ }
+]

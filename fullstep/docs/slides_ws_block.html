@@ -1,0 +1,610 @@
+<!doctype html>
+<!--
+  gru 4x4 analysis and the weight-stationary GRU block (branch jiyoon), 14 slides, 1920x1080.
+  The same slides as the claude.ai deck "Weight-Stationary GRU Block"; each <section> is one slide and its <aside> holds the
+  speaker notes. Every number cites its source on the slide: fullstep/results/gru4_improve.md, ws_verify.md,
+  ws_synth.md, main's results/step5/, and fullstep/docs/03_gru4_analysis.md, 04_ws_block.md.
+  Open in a browser; arrow keys or click to move; print to PDF for handouts.
+  The PDF next to this file (slides_ws_block.pdf) is the same deck, rendered with the fonts embedded.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weight-Stationary GRU Block</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400..700&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #0B1220; height: 100%; }
+body { font-family: 'IBM Plex Sans', Arial, sans-serif; }
+.deck { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+.deck > section { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
+  transform-origin: 0 0; visibility: hidden; }
+.deck > section.active { visibility: visible; }
+h1, h2, h3, p { font-weight: inherit; }
+h1, h2, h3 { font-weight: 600; }
+ul, ol { padding-left: 1.2em; }
+li + li { margin-top: 0.25em; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bottom: 1px solid #C9D2DE; }
+th { font-weight: 600; color: #14213D; border-bottom: 2px solid #14213D; }
+aside { display: none; }
+.nav { position: fixed; right: 16px; bottom: 12px; color: #9FB0CF; font: 14px Arial, sans-serif; }
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  html, body { background: none; height: auto; }
+  .deck { width: auto; height: auto; overflow: visible; }
+  .deck > section { position: relative !important; visibility: visible !important; transform: none !important;
+    break-after: page; page-break-after: always; }
+  .nav { display: none; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section id="cover" data-transition="fade" style="background:#14213D;color:#F7F6F2;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px;display:flex;flex-direction:column;justify-content:space-between">
+<div style="display:flex;flex-direction:column;gap:24px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#E07A2E">world-model-cgra · branch jiyoon · size1m</p>
+<h1 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1.05;color:#F7F6F2">A weight-stationary<br>GRU block</h1>
+<p style="font-size:36px;line-height:1.4;color:#C9D6EE;width:1300px">From Chris’ gru 4×4 CGRA to an array whose weights live next to its MACs: one dyngru block step in 1.27 µs instead of 69.07 µs.</p>
+</div>
+<div style="display:flex;gap:48px;align-items:flex-end">
+<div style="display:flex;flex-direction:column;gap:4px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#E07A2E">54×</p>
+<p style="font-size:26px;color:#C9D6EE">faster per block step</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#F7F6F2">2.6×</p>
+<p style="font-size:26px;color:#C9D6EE">less logic area</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#F7F6F2">0</p>
+<p style="font-size:26px;color:#C9D6EE">mismatches on Chris’ tests</p>
+</div>
+<div style="flex:1"></div>
+<p style="font-size:24px;color:#9FB0CF;text-align:right;width:520px">RTL, Verilator + cocotb, Yosys + Nangate45 (main’s flow)</p>
+</div>
+<aside>The question: before building the full acting-step array, how much faster can the one kernel main already supports (the dyngru block step, size1m) get if we leave CGRA-ME behind? Answer: a weight-stationary 4×4 block, drop-in compatible with Chris’ gru_block, runs a block step in 945 cycles at a 1,344 ps clock (1.27 µs) versus 19,541 cycles at 3,535 ps (69.07 µs), with 2.6× less logic area. All numbers are measured RTL with main’s synthesis flow.</aside>
+</section>
+<section id="gru4array" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Chris’ gru 4×4 today</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">A 4×4 CGRA-ME mesh, specialized for dyngru</h2>
+</div>
+<div style="display:flex;gap:64px;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;gap:24px;align-items:center">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4, 140px);gap:16px">
+<p style="padding:36px 8px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">MAC</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#DCE6F7;border:2px solid #2457B8;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">ACT</p>
+<p style="padding:36px 8px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">MAC</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#DCE6F7;border:2px solid #2457B8;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">ACT</p>
+<p style="padding:36px 8px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">MAC</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#DCE6F7;border:2px solid #2457B8;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">ACT</p>
+<p style="padding:36px 8px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">MAC</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">PE</p>
+<p style="padding:36px 8px;background:#DCE6F7;border:2px solid #2457B8;border-radius:10px;font-size:26px;font-weight:600;text-align:center;color:#14213D">ACT</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+<p style="width:110px;padding:36px 8px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:10px;font-size:26px;text-align:center;color:#14213D">mem</p>
+</div>
+</div>
+<p style="font-size:24px;line-height:1.4;color:#5B6573;width:876px">Every PE links to its 4 neighbours through its own crossbar. Each memory port is shared by the 4 PEs of its edge column.</p>
+</div>
+<table style="flex:1;font-size:26px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:34%">Part</th><th style="width:66%">gru 4×4</th></tr>
+<tr><td>Datapath</td><td>32-bit everywhere; every ALU has a 32×32 multiplier</td></tr>
+<tr><td>PEs</td><td>8 plain, 4 MAC (left), 4 activation (right)</td></tr>
+<tr><td>Memory</td><td>8 ports onto a 21,568 × 16-bit scratchpad</td></tr>
+<tr><td>Config</td><td>3 contexts, 3,494-bit scan chain, 1 bit per cycle</td></tr>
+<tr><td>Kernels</td><td>gru_mac (II 2), gru_gate_r (II 3), gru_gate_h (II 2)</td></tr>
+<tr><td>Synthesis</td><td>186,895 µm², clock bound 3,535 ps</td></tr>
+</table>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: cgra/archs/GruArch.cpp · results/step5/synth.json (Nangate45) · fullstep/docs/03_gru4_analysis.md §2</p>
+<aside>Chris’ array is HyCUBE-style: a 4×4 mesh generated by CGRA-ME, specialized in two ways. The left column’s PEs have a fused multiply feeding the ALU (MAC PEs), the right column’s PEs have an activation unit (tanh/sigmoid piecewise-linear, round-saturate). The kernels are C loops mapped by CGRA-ME’s modulo scheduler; between kernels the whole configuration is shifted in through a scan chain.</aside>
+</section>
+<section id="gru4pe" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Chris’ gru 4×4 today</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Inside a gru 4×4 PE</h2>
+</div>
+<!-- nodes: const 128,300,200,90 · in 128,416,200,170 · out 128,620,200,110 · xbar 372,300,200,430 · rega 616,300,200,80 · regb 616,420,200,80 · regc 616,540,200,80 · MUL 860,300,200,80 · ALU 860,440,200,160 · ACT 860,640,200,110 · RES 1104,480,200,80 · RESA 1104,655,200,80 · config 128,800,1176,90 -->
+<p style="position:absolute;left:128px;top:300px;width:200px;height:90px;padding:10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>const</b><br>per context</p>
+<p style="position:absolute;left:128px;top:416px;width:200px;height:170px;padding:10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>in N E S W</b><br>neighbours or memory ports; can be registered</p>
+<p style="position:absolute;left:128px;top:620px;width:200px;height:110px;padding:10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>out N E S W</b><br>to neighbours, memory ports</p>
+<p style="position:absolute;left:372px;top:300px;width:200px;height:430px;padding:16px 10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>crossbar</b><br><br>in: N E S W, const, ALU, RES (+ MUL, ACT, RESA)<br><br>out: N E S W, rega, regb (+ regc)<br><br>routes set per context</p>
+<p style="position:absolute;left:616px;top:300px;width:200px;height:80px;padding:22px 10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>rega</b></p>
+<p style="position:absolute;left:616px;top:420px;width:200px;height:80px;padding:22px 10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>regb</b></p>
+<p style="position:absolute;left:616px;top:540px;width:200px;height:80px;padding:22px 10px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>regc</b> · MAC</p>
+<p style="position:absolute;left:860px;top:300px;width:200px;height:80px;padding:8px 10px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>32×32 MUL</b><br>MAC PE</p>
+<p style="position:absolute;left:860px;top:440px;width:200px;height:160px;padding:12px 10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>ALU</b> 32-bit<br>add sub mul and or xor shl ashr lshr cmp</p>
+<p style="position:absolute;left:860px;top:640px;width:200px;height:110px;padding:10px;background:#DCE6F7;border:2px solid #2457B8;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>ACT</b> act16, rsat16<br>activation PE</p>
+<p style="position:absolute;left:1104px;top:480px;width:200px;height:80px;padding:22px 10px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>RES</b> register</p>
+<p style="position:absolute;left:1104px;top:655px;width:200px;height:80px;padding:22px 10px;background:#DCE6F7;border:2px solid #2457B8;border-radius:12px;font-size:24px;line-height:1.2;text-align:center;color:#14213D"><b>RESA</b> register</p>
+<p style="position:absolute;left:128px;top:800px;width:1176px;height:90px;padding:12px 16px;background:#E4E8EE;border:2px dashed #8A97AB;border-radius:12px;font-size:24px;line-height:1.4;color:#14213D"><b>Configuration cells</b> in every PE (op, register enables, muxes, crossbar routes, constant): one word per context × 3, shifted in through a 3,494-bit scan chain</p>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc0" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 328 345 L 372 345" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc0)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc1" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 328 501 L 372 501" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc1)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc2" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 372 675 L 328 675" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc2)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc3" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 572 340 L 616 340" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc3)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc4" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 572 460 L 616 460" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc4)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc5" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 572 580 L 616 580" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc5)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc6" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 816 340 L 860 340" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc6)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc7" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 816 460 L 838 460" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc8" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 816 580 L 838 580" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc9" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 838 340 L 838 695" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc10" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 838 520 L 860 520" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc10)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc11" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 838 695 L 860 695" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc11)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc12" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#E07A2E"/></marker></defs><path d="M 960 380 L 960 440" fill="none" stroke="#E07A2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc12)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc13" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1060 520 L 1104 520" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc13)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc14" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1060 695 L 1104 695" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc14)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc15" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1304 520 L 1330 520" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc16" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1304 695 L 1330 695" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc17" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1330 520 L 1330 775" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc18" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1330 775 L 472 775" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc19" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 472 775 L 472 730" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6" marker-end="url(#xc19)"/></svg>
+<div style="position:absolute;left:1376px;top:300px;width:416px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:14px;padding:18px 22px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:28px;font-weight:700;color:#14213D">Plain PE × 8</h3>
+<p style="font-size:24px;line-height:1.35">ALU, crossbar, registers, const</p>
+<p style="font-size:24px;line-height:1.35;font-weight:600;color:#14213D">9,180 µm² · 2,437 ps</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;background:#FCFCFA;border:3px solid #E07A2E;border-radius:14px;padding:18px 22px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:28px;font-weight:700;color:#14213D">MAC PE × 4, left</h3>
+<p style="font-size:24px;line-height:1.35">+ a 32×32 MUL feeding the ALU combinationally, + regc</p>
+<p style="font-size:24px;line-height:1.35;font-weight:600;color:#B04A12">13,775 µm² · 3,535 ps, the clock</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;background:#FCFCFA;border:3px solid #2457B8;border-radius:14px;padding:18px 22px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:28px;font-weight:700;color:#14213D">Activation PE × 4, right</h3>
+<p style="font-size:24px;line-height:1.35">+ ACT unit (tanh/σ PWL, round-saturate), + RESA</p>
+<p style="font-size:24px;line-height:1.35;font-weight:600;color:#14213D">12,061 µm² · 3,300 ps</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Orange = MAC PE only · blue = activation PE only · dashed = results back to the crossbar. Sources: cgra/archs/GruArch.cpp · results/step5/synth.json</p>
+<aside>Every PE: four 32-bit inputs, each optionally registered, enter a crossbar that also sees the constant unit and the PE’s own results. The crossbar drives the four outputs and the operand registers rega and regb. The ALU does add, sub, mul, logic, shifts and compare, all 32-bit, so every PE carries a 32×32 multiplier. The MAC PE adds a second 32×32 multiplier whose product feeds the ALU’s A input combinationally, plus regc for the addend: that MUL-to-ALU path is the 3,535 ps critical path. The activation PE adds the act16/rsat16 unit and its own result register. Each of these settings is stored per context (up to 3), and the whole configuration is shifted in through one scan chain. In gru_mac only 1 of the 4 multiplies lands on a MAC PE.</aside>
+</section>
+<section id="gru4cycles" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Chris’ gru 4×4 today</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Where one block step’s 19,541 cycles go</h2>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;width:1664px;height:120px">
+<div style="width:892px;background:#14213D;display:flex;flex-direction:column;justify-content:center;padding:0 24px">
+<p style="font-size:32px;font-weight:600;color:#F7F6F2">Configuration · 10,482 · 54%</p>
+</div>
+<div style="width:709px;background:#E07A2E;display:flex;flex-direction:column;justify-content:center;padding:0 24px">
+<p style="font-size:32px;font-weight:600;color:#14213D">MAC kernel · 8,329 · 43%</p>
+</div>
+<div style="width:63px;background:#8A97AB"></div>
+</div>
+<p style="font-size:24px;color:#5B6573;text-align:right">Grey: gate kernels 344, run overhead 258, host I/O 128 (4%)</p>
+</div>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">A slow loader</h3>
+<p style="font-size:26px;line-height:1.4">3 kernel switches × a 3,494-bit scan chain at 1 bit per cycle. The 3 bitstreams are already on chip and never change.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">29 ops for 10</h3>
+<p style="font-size:26px;line-height:1.4">The MAC loop has 11 address ops, 7 running-sum ops and 1 loop op around 10 ops of dot product: II 2, 1.48 MAC per cycle.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Running sums</h3>
+<p style="font-size:26px;line-height:1.4">CGRA-ME cannot reset an accumulator per output: 12,480 32-bit stores per block step for 192 results.</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: results/step5/cycles.csv (measured RTL) · fullstep/results/gru4_improve.md · fullstep/docs/03_gru4_analysis.md §3</p>
+<aside>Measured on main’s RTL: 19,413 cycles from start to done plus 128 host cycles. More than half is reloading configuration. The MAC kernel maps at II 2 because 22 non-memory ops do not fit on 16 PEs in one cycle; removing the running sums alone still leaves 18, and only moving address generation out of the array as well reaches II 1. On top of that, the clock is set by the MAC PE’s combinational 32×32 multiply into the ALU, 3,535 ps.</aside>
+</section>
+<section id="ladder" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Chris’ gru 4×4 today</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Five design points; we built the last</h2>
+</div>
+<table style="font-size:26px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:7%">Point</th><th style="width:51%">Change (each row adds to the one above, A4 starts over)</th><th style="width:11%;text-align:right">Cycles</th><th style="width:11%;text-align:right">Clock</th><th style="width:10%;text-align:right">Time</th><th style="width:10%;text-align:right">Speedup</th></tr>
+<tr><td>A0</td><td>gru 4×4 on main, measured</td><td style="text-align:right">19,541</td><td style="text-align:right">283 MHz</td><td style="text-align:right">69.07 µs</td><td style="text-align:right">1×</td></tr>
+<tr><td>A1</td><td>+ resident configurations, hardware trip counts</td><td style="text-align:right">8,677</td><td style="text-align:right">283 MHz</td><td style="text-align:right">30.67 µs</td><td style="text-align:right">2.3×</td></tr>
+<tr><td>A2</td><td>+ address generators, accumulators instead of running sums, one fused gate kernel</td><td style="text-align:right">4,379</td><td style="text-align:right">410 MHz</td><td style="text-align:right">10.67 µs</td><td style="text-align:right">6.5×</td></tr>
+<tr><td>A3</td><td>+ two 16-bit weights per word, two-lane MACs</td><td style="text-align:right">2,331</td><td style="text-align:right">410 MHz</td><td style="text-align:right">5.68 µs</td><td style="text-align:right">12.2×</td></tr>
+<tr><td>A4</td><td>weight-stationary 4×4, model</td><td style="text-align:right">942</td><td style="text-align:right">699 MHz</td><td style="text-align:right">1.35 µs</td><td style="text-align:right">51×</td></tr>
+<tr style="background:#FBE3D0"><td><b>A4</b></td><td><b>weight-stationary 4×4, built: measured RTL</b></td><td style="text-align:right"><b>945</b></td><td style="text-align:right"><b>744 MHz</b></td><td style="text-align:right"><b>1.27 µs</b></td><td style="text-align:right"><b>54×</b></td></tr>
+</table>
+<p style="font-size:26px;line-height:1.4;width:1500px">A1–A3 keep a programmable mesh and gain up to 12×. A4 gives up the mesh’s generality for 4× more on top: the direction the full acting-step array already takes.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: fullstep/results/gru4_improve.md (model, anchored on main’s measurements) · fullstep/results/ws_synth.md (measured). Cycles include 128 host cycles.</p>
+<aside>A0 is main’s measured RTL. A1 to A3 are model points: kernel cycles are II times trip count plus the pipeline fill main measured, and the clock is main’s measured MAC PE or plain PE. A4 in the model used rc_cgra’s synthesized critical path; the RTL we built is slightly faster than that model: 945 cycles at 1,344 ps.</aside>
+</section>
+<section id="wsarray" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#B04A12">The weight-stationary block</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Each PE has its own weight bank</h2>
+</div>
+<!-- nodes: host 128,300,320,150 · ctrl 128,490,320,170 · xbuf 128,700,320,90 · tiles lefts 520/680/840/1000 w140, tops 300/440/580/720 h120 · gate 1240,440,240,200 · hbuf 1552,440,240,200 -->
+<p style="position:absolute;left:128px;top:300px;width:320px;height:150px;padding:14px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>host port</b><br>main’s address map and start / busy / done</p>
+<p style="position:absolute;left:128px;top:490px;width:320px;height:170px;padding:14px;background:#FCFCFA;border:2px solid #14213D;border-radius:12px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>controller</b><br>word c = 0 … 779 to all banks; x[k−1], or 1.0 for a bias row, to all PEs</p>
+<p style="position:absolute;left:128px;top:700px;width:320px;height:90px;padding:14px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>x buffer</b><br>64 × 16 bit</p>
+<p style="position:absolute;left:520px;top:300px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 0</b><br>bank 0</p>
+<p style="position:absolute;left:680px;top:300px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 1</b><br>bank 1</p>
+<p style="position:absolute;left:840px;top:300px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 2</b><br>bank 2</p>
+<p style="position:absolute;left:1000px;top:300px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 3</b><br>bank 3</p>
+<p style="position:absolute;left:520px;top:440px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 4</b><br>bank 4</p>
+<p style="position:absolute;left:680px;top:440px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 5</b><br>bank 5</p>
+<p style="position:absolute;left:840px;top:440px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 6</b><br>bank 6</p>
+<p style="position:absolute;left:1000px;top:440px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 7</b><br>bank 7</p>
+<p style="position:absolute;left:520px;top:580px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 8</b><br>bank 8</p>
+<p style="position:absolute;left:680px;top:580px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 9</b><br>bank 9</p>
+<p style="position:absolute;left:840px;top:580px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 10</b><br>bank 10</p>
+<p style="position:absolute;left:1000px;top:580px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 11</b><br>bank 11</p>
+<p style="position:absolute;left:520px;top:720px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 12</b><br>bank 12</p>
+<p style="position:absolute;left:680px;top:720px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 13</b><br>bank 13</p>
+<p style="position:absolute;left:840px;top:720px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 14</b><br>bank 14</p>
+<p style="position:absolute;left:1000px;top:720px;width:140px;height:120px;padding:18px 6px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:10px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>PE 15</b><br>bank 15</p>
+<p style="position:absolute;left:1240px;top:440px;width:240px;height:200px;padding:20px 14px;background:#DCE6F7;border:2px solid #2457B8;border-radius:12px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>gating unit</b><br>17 stages, one output per cycle, 3 tanh PWL units</p>
+<p style="position:absolute;left:1552px;top:440px;width:240px;height:200px;padding:20px 14px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.3;text-align:center;color:#14213D"><b>h buffer</b><br>64 × 16 bit, read and written in place</p>
+<p style="position:absolute;left:1240px;top:672px;width:552px;font-size:24px;line-height:1.35;color:#3D4757">Drain chain: after a group, every lane’s {r, c, u} shifts toward PE 0 and into the gating unit, one output per cycle.</p>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc20" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 288 450 L 288 490" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc20)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc21" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 448 575 L 490 575" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc22" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 448 745 L 490 745" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc23" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 490 360 L 490 780" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc24" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 490 360 L 520 360" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc24)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc25" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 490 500 L 520 500" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc25)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc26" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 490 640 L 520 640" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc26)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc27" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 490 780 L 520 780" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc27)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc28" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#2457B8"/></marker></defs><path d="M 1140 500 L 1240 500" fill="none" stroke="#2457B8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc28)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc29" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1480 540 L 1552 540" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc29)" marker-start="url(#xc29)"/></svg>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Bank: 780 × 16 bit, one per PE (25 KB per block in all). Address and x are broadcast to every row. Source: fullstep/rtl/ws_gru_block.sv</p>
+<aside>Same ports and host map as Chris’ gru_block: the host writes W and b at main’s addresses and the decode puts each word in the right bank. A step is one counter: every cycle all 16 banks read the same word, the controller broadcasts the matching x value, and each PE does one multiply-accumulate. There is no configuration to load, no crossbar and no address arithmetic in the PEs. After each group of outputs the drain chain hands the accumulators to the gating unit, which updates h in place while the next group computes.</aside>
+</section>
+<section id="schedule" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:32px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#B04A12">The weight-stationary block</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">One step: 4 groups of 195 cycles</h2>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p style="font-size:24px;font-weight:600;color:#14213D">MAC: 16 PEs, one word each per cycle</p>
+<div style="display:flex;width:1664px;height:80px">
+<div style="width:397px;background:#E07A2E;border-right:3px solid #F7F6F2;display:flex;flex-direction:column;justify-content:center;padding:0 16px"><p style="font-size:24px;font-weight:600;color:#14213D">group 0: j = 0–15</p></div>
+<div style="width:397px;background:#F2A66B;border-right:3px solid #F7F6F2;display:flex;flex-direction:column;justify-content:center;padding:0 16px"><p style="font-size:24px;font-weight:600;color:#14213D">group 1: j = 16–31</p></div>
+<div style="width:397px;background:#E07A2E;border-right:3px solid #F7F6F2;display:flex;flex-direction:column;justify-content:center;padding:0 16px"><p style="font-size:24px;font-weight:600;color:#14213D">group 2: j = 32–47</p></div>
+<div style="width:397px;background:#F2A66B;border-right:3px solid #F7F6F2;display:flex;flex-direction:column;justify-content:center;padding:0 16px"><p style="font-size:24px;font-weight:600;color:#14213D">group 3: j = 48–63</p></div>
+<div style="width:76px;background:#C9D2DE"></div>
+</div>
+<div style="position:relative;width:1664px;height:34px">
+<p style="position:absolute;left:0px;top:0px;width:80px;font-size:24px;color:#5B6573">0</p>
+<p style="position:absolute;left:397px;top:0px;width:80px;font-size:24px;color:#5B6573">195</p>
+<p style="position:absolute;left:794px;top:0px;width:80px;font-size:24px;color:#5B6573">390</p>
+<p style="position:absolute;left:1191px;top:0px;width:80px;font-size:24px;color:#5B6573">585</p>
+<p style="position:absolute;left:1500px;top:0px;width:164px;font-size:24px;color:#5B6573;text-align:right">780 · 817</p>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p style="font-size:24px;font-weight:600;color:#14213D">Gating: 16 outputs per group, while the next group computes</p>
+<div style="position:relative;width:1664px;height:64px;background:#E4E8EE">
+<div style="position:absolute;left:409px;top:0px;width:63px;height:64px;background:#2457B8"></div>
+<div style="position:absolute;left:806px;top:0px;width:63px;height:64px;background:#2457B8"></div>
+<div style="position:absolute;left:1204px;top:0px;width:63px;height:64px;background:#2457B8"></div>
+<div style="position:absolute;left:1601px;top:0px;width:63px;height:64px;background:#2457B8"></div>
+</div>
+<p style="font-size:24px;color:#5B6573">Only the last group’s gating shows: the 37-cycle tail (6 PE pipeline + 15 drain + 16 gating).</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Inside a group, every PE sees the gates interleaved</h3>
+<div style="display:flex;gap:8px">
+<p style="width:150px;padding:12px 4px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">b r</p>
+<p style="width:150px;padding:12px 4px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">b c</p>
+<p style="width:150px;padding:12px 4px;background:#FCFCFA;border:2px solid #8A97AB;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">b u</p>
+<p style="width:150px;padding:12px 4px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">x0 r</p>
+<p style="width:150px;padding:12px 4px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">x0 c</p>
+<p style="width:150px;padding:12px 4px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">x0 u</p>
+<p style="width:150px;padding:12px 4px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">x1 r</p>
+<p style="width:120px;padding:12px 4px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">…</p>
+<p style="width:150px;padding:12px 4px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">x63 c</p>
+<p style="width:150px;padding:12px 4px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:8px;font-family:'JetBrains Mono', monospace;font-size:24px;text-align:center;color:#14213D">x63 u</p>
+</div>
+<p style="font-size:24px;line-height:1.4;width:1600px">Bank word q·195 + 3k + g of PE l holds b[g·64 + j] (k = 0) or W[k−1][g·64 + j], with j = 16q + l. All banks read word c = 0 … 779 in step; host address i·192 + g·64 + j gives 3i + g with a shift, no divider.</p>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Start to done: 817 cycles, measured (fullstep/results/ws_verify.md) · MAC use 12,288 / (16 × 817) = 94%</p>
+<aside>Each PE computes 12 dot products of length 64: 4 output positions times 3 gates. Because the bank words alternate r, c, u, a PE carries three dot products at once and they finish together every 195 cycles, 3 bias rows plus 64 × 3 weight rows. At that point the drain chain takes the 16 lanes’ results, and the gating unit turns them into 16 new h values over the next 31 cycles, long before the next group finishes. Only the last group’s gating is on the critical path.</aside>
+</section>
+<section id="wspe" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#B04A12">The weight-stationary block</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Inside the new PE</h2>
+</div>
+<!-- nodes: bank 128,310,200,120 · xb 128,560,200,110 · w_q 372,310,200,120 · mlo 616,300,200,120 · mhi 616,450,200,120 · addh 860,355,200,160 · acc 1104,355,200,160 · ring2 1348,300,200,70 · ring1 1348,400,200,70 · ring0 1348,500,200,70 · drain 1592,365,200,140 -->
+<p style="position:absolute;left:128px;top:310px;width:200px;height:120px;padding:14px 10px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>weight bank</b><br>780 × 16 bit SRAM</p>
+<p style="position:absolute;left:128px;top:560px;width:200px;height:110px;padding:12px 10px;background:#E4E8EE;border:2px solid #8A97AB;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>x broadcast</b><br>x[i] or 1.0</p>
+<p style="position:absolute;left:372px;top:310px;width:200px;height:120px;padding:24px 10px;background:#FCFCFA;border:2px solid #14213D;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>w_q</b><br>stage 1</p>
+<p style="position:absolute;left:616px;top:300px;width:200px;height:120px;padding:14px 10px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>w × xb[7:0]</b><br>16×8, stage 2</p>
+<p style="position:absolute;left:616px;top:450px;width:200px;height:120px;padding:14px 10px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>w × xb[15:8]</b><br>16×8, stage 2</p>
+<p style="position:absolute;left:860px;top:355px;width:200px;height:160px;padding:14px 10px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>p_hi≪8 + p_lo</b><br>→ prod_q<br>stage 3</p>
+<p style="position:absolute;left:1104px;top:355px;width:200px;height:160px;padding:14px 10px;background:#FBE3D0;border:2px solid #E07A2E;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>+</b> first ? 0 : head<br>32-bit, wraps<br>stage 4</p>
+<p style="position:absolute;left:1348px;top:300px;width:200px;height:70px;padding:18px 10px;background:#FCFCFA;border:2px solid #14213D;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>ring2</b> ← sum</p>
+<p style="position:absolute;left:1348px;top:400px;width:200px;height:70px;padding:18px 10px;background:#FCFCFA;border:2px solid #14213D;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>ring1</b></p>
+<p style="position:absolute;left:1348px;top:500px;width:200px;height:70px;padding:18px 10px;background:#FCFCFA;border:2px solid #14213D;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>ring0</b> head</p>
+<p style="position:absolute;left:1592px;top:365px;width:200px;height:140px;padding:14px 10px;background:#DCE6F7;border:2px solid #2457B8;border-radius:12px;font-size:24px;line-height:1.25;text-align:center;color:#14213D"><b>drain</b> 96 bit<br>{r, c, u}; stage 5</p>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc30" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 328 370 L 372 370" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc30)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc31" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 572 370 L 594 370" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc32" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 594 360 L 594 510" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc33" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 594 360 L 616 360" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc33)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc34" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 594 510 L 616 510" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc34)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc35" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 328 615 L 716 615" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc36" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 716 615 L 716 570" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc36)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc37" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 816 360 L 838 360" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc38" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 816 510 L 838 510" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc39" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 838 360 L 838 510" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc40" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 838 435 L 860 435" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc40)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc41" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1060 435 L 1104 435" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc41)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc42" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1304 435 L 1326 435" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc43" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1326 435 L 1326 335" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc44" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1326 335 L 1348 335" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc44)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc45" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1448 370 L 1448 400" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc45)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc46" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 1448 470 L 1448 500" fill="none" stroke="#5B6573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc46)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc47" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#E07A2E"/></marker></defs><path d="M 1448 570 L 1448 620" fill="none" stroke="#E07A2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc48" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#E07A2E"/></marker></defs><path d="M 1448 620 L 1204 620" fill="none" stroke="#E07A2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc49" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#E07A2E"/></marker></defs><path d="M 1204 620 L 1204 515" fill="none" stroke="#E07A2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc49)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc50" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#2457B8"/></marker></defs><path d="M 1548 435 L 1592 435" fill="none" stroke="#2457B8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc50)"/></svg>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="xc51" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#2457B8"/></marker></defs><path d="M 1692 505 L 1692 560" fill="none" stroke="#2457B8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#xc51)"/></svg>
+<p style="position:absolute;left:1220px;top:630px;width:210px;font-size:24px;line-height:1.3;color:#B04A12">head: same gate 3 cycles later</p>
+<p style="position:absolute;left:1592px;top:568px;width:200px;font-size:24px;line-height:1.3;color:#2457B8">to PE l−1 … PE 0, then gating</p>
+<div style="position:absolute;left:128px;top:712px;width:1664px;display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:22px 28px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:48px;font-weight:700;line-height:1.1;color:#14213D">3,672 µm²</p>
+<p style="font-size:24px;line-height:1.35">per PE (gru 4×4: 9,180–13,775)</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:22px 28px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:48px;font-weight:700;line-height:1.1;color:#14213D">1,344 ps</p>
+<p style="font-size:24px;line-height:1.35">stage 4, the 32-bit accumulate, sets the clock</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:22px 28px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:48px;font-weight:700;line-height:1.1;color:#14213D">Removed</p>
+<p style="font-size:24px;line-height:1.35">crossbar, config cells, ALU, 32×32 multipliers</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: fullstep/rtl/ws_pe.sv · fullstep/results/ws_synth.md (Yosys 0.33, Nangate45, main’s flow)</p>
+<aside>Stage 1 registers the bank word. Stage 2 multiplies it by the broadcast x as two 16 by 8 halves, low byte unsigned and high byte signed, so neither multiplier is on a long path. Stage 3 adds the halves into the full 32-bit product. Stage 4 accumulates. The three accumulators for r, c and u form a ring that rotates every cycle; because the bank words arrive r, c, u, r, c, u, the accumulator to add to is always at the head, so there is no select mux and no write decode. The bias rows at the start of each group load instead of add, which also aligns the ring, so it needs no reset. Stage 5: the cycle after a group ends, the ring holds the final r, c and u, which go into the 96-bit drain register; the drains form a shift chain toward PE 0 and the gating unit.</aside>
+</section>
+<section id="pecompare" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#B04A12">The weight-stationary block</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">The two PEs side by side</h2>
+</div>
+<table style="font-size:26px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:22%">Aspect</th><th style="width:39%">gru 4×4 MAC PE</th><th style="width:39%">Weight-stationary PE</th></tr>
+<tr><td>Operands</td><td>crossbar → rega, regb, regc</td><td>own bank word + broadcast x</td></tr>
+<tr><td>Multiplier</td><td>32×32, plus a 32×32 in the ALU</td><td>16×16 as two 16×8 halves</td></tr>
+<tr><td>Accumulate</td><td>running sum stored every iteration</td><td>3-entry ring, drained once per group</td></tr>
+<tr><td>Configuration</td><td>3 contexts, 3,494-bit scan chain</td><td>none: one counter in the controller</td></tr>
+<tr><td>Width</td><td>32-bit everywhere</td><td>16-bit operands, 32-bit accumulators</td></tr>
+<tr><td>Area</td><td>13,775 µm²</td><td><b>3,672 µm²</b></td></tr>
+<tr><td>Critical path</td><td>3,535 ps, MUL → ALU</td><td><b>1,344 ps</b>, 32-bit accumulate</td></tr>
+<tr style="background:#FBE3D0"><td><b>MACs per cycle</b></td><td>1.48 on 16 PEs</td><td><b>15.0 on 16 PEs (94%)</b></td></tr>
+</table>
+<p style="font-size:26px;line-height:1.4;width:1600px">The price is generality: the new PE only multiplies and accumulates. The full acting step needs exactly that for 95% of its arithmetic, so the trade carries over.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: results/step5/synth.json · results/step3/placement.md · fullstep/results/ws_synth.md · fullstep/docs/01_analysis.md (MAC share)</p>
+<aside>MACs per cycle: gru 4×4 runs 12,288 MACs in 8,329 MAC-kernel cycles; the new block runs them in 817 cycles from start to done, 94% of the 16 PEs’ peak. The new PE is a quarter of the MAC PE’s area and its path is 2.6× shorter. What it cannot do is anything but multiply-accumulate: no address arithmetic, no logic ops, no routing between PEs. In the acting step, MACs are about 95% of the arithmetic (375,424 dense MACs against about 21 thousand other element operations), so the remaining operations go to small fixed-function units like the gating unit.</aside>
+</section>
+<section id="gating" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#B04A12">The weight-stationary block</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Gating unit: one new h per cycle</h2>
+</div>
+<div style="display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;gap:16px;align-items:center">
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G0</p>
+<p style="font-size:24px;line-height:1.3">pre = sat16(rnd(acc, 13)) for r, c, u; read h[j]</p>
+</div>
+<svg width="40" height="24" viewBox="0 0 40 24" style="flex:none"><defs><marker id="xc52" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 2 12 L 34 12" stroke="#5B6573" stroke-width="2" marker-end="url(#xc52)"/></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G1–G4</p>
+<p style="font-size:24px;line-height:1.3">tanh PWL of rnd(pre, 1) for r and u</p>
+</div>
+<svg width="40" height="24" viewBox="0 0 40 24" style="flex:none"><defs><marker id="xc53" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 2 12 L 34 12" stroke="#5B6573" stroke-width="2" marker-end="url(#xc53)"/></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G5</p>
+<p style="font-size:24px;line-height:1.3">σ: r, u = sat16(rnd(y, 1) + 0.5)</p>
+</div>
+<svg width="40" height="24" viewBox="0 0 40 24" style="flex:none"><defs><marker id="xc54" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 2 12 L 34 12" stroke="#5B6573" stroke-width="2" marker-end="url(#xc54)"/></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G6–G7</p>
+<p style="font-size:24px;line-height:1.3">r × pre_c in two halves, round, saturate → rc</p>
+</div>
+</div>
+<div style="display:flex;gap:16px;align-items:center">
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G8–G11</p>
+<p style="font-size:24px;line-height:1.3">c = tanh PWL of rc</p>
+</div>
+<svg width="40" height="24" viewBox="0 0 40 24" style="flex:none"><defs><marker id="xc55" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 2 12 L 34 12" stroke="#5B6573" stroke-width="2" marker-end="url(#xc55)"/></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G12</p>
+<p style="font-size:24px;line-height:1.3">d = c − h</p>
+</div>
+<svg width="40" height="24" viewBox="0 0 40 24" style="flex:none"><defs><marker id="xc56" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 2 12 L 34 12" stroke="#5B6573" stroke-width="2" marker-end="url(#xc56)"/></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#DCE6F7;border:2px solid #2457B8;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#14213D">G13–G14</p>
+<p style="font-size:24px;line-height:1.3">u × d in two halves, then their sum p</p>
+</div>
+<svg width="40" height="24" viewBox="0 0 40 24" style="flex:none"><defs><marker id="xc57" orient="auto-start-reverse" markerWidth="5" markerHeight="5" refX="3" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5B6573"/></marker></defs><path d="M 2 12 L 34 12" stroke="#5B6573" stroke-width="2" marker-end="url(#xc57)"/></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#14213D;border:2px solid #14213D;border-radius:14px;padding:18px 20px">
+<p style="font-family:'JetBrains Mono', monospace;font-size:26px;font-weight:600;color:#F7F6F2">G15–G16</p>
+<p style="font-size:24px;line-height:1.3;color:#C9D6EE">h′ = sat16(h + rnd(p, 15)), written to h[j]</p>
+</div>
+</div>
+</div>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:24px 28px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Bit-exact</h3>
+<p style="font-size:24px;line-height:1.4">Same operations as golden.fixed.kernel_fx, rounding and saturation included</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:24px 28px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">3 PWL units</h3>
+<p style="font-size:24px;line-height:1.4">128-segment table as a ROM, one 15×7 multiply, 4 stages each</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:24px 28px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">12,645 µm²</h3>
+<p style="font-size:24px;line-height:1.4">7,950 + 3 × 1,565; paths 1,222 ps and 1,265 ps (PWL)</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: fullstep/rtl/ws_gate.sv, ws_pwl.sv · fullstep/results/ws_synth.md · numerics: main’s golden/fixed.py</p>
+<aside>The gating unit takes one output’s three accumulators per cycle from the drain chain and returns the new h sixteen cycles later. It follows the golden model operation for operation: requantize the accumulators to Q4.11 pre-activations, sigmoid as tanh of half the input, r times the candidate pre-activation, tanh, and the blend h plus u times c minus h. The multiplies are split into halves so that no stage is slower than the PE. The tanh table is fixed by the numerics, so it is a ROM rather than host-loaded memory, the one interface difference from Chris’ gru_block.</aside>
+</section>
+<section id="verify" data-transition="fade" style="background:#14213D;color:#F7F6F2;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:48px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#E07A2E">Results</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#F7F6F2">Bit-exact on Chris’ own testbenches</h2>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:32px">
+<div style="display:flex;flex-direction:column;gap:12px;border-top:4px solid #E07A2E;padding:24px 0 0 0">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#F7F6F2">2,656</p>
+<p style="font-size:26px;line-height:1.4;color:#C9D6EE">block steps: all 8 blocks × 38 vector files, closed loop</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;border-top:4px solid #E07A2E;padding:24px 0 0 0">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#E07A2E">0</p>
+<p style="font-size:26px;line-height:1.4;color:#C9D6EE">mismatches in 169,984 h words</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;border-top:4px solid #E07A2E;padding:24px 0 0 0">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#F7F6F2">12/12</p>
+<p style="font-size:26px;line-height:1.4;color:#C9D6EE">host-protocol checks: busy, done pulse, reset, out-of-map</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;border-top:4px solid #E07A2E;padding:24px 0 0 0">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#F7F6F2">65,536</p>
+<p style="font-size:26px;line-height:1.4;color:#C9D6EE">tanh PWL inputs, exhaustive; plus 40,000 gating cases</p>
+</div>
+</div>
+<p style="font-size:28px;line-height:1.45;color:#C9D6EE;width:1600px">Chris’ test_gru_block.py runs unchanged on main’s vectors and hex files. The protocol test is his too, with one change: its mid-step reset moves from cycle 1,000 to 100, because our step ends at 817.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#9FB0CF">Source: fullstep/results/ws_verify.md (Verilator 5.020 + cocotb 1.9.2) · every step: 817 cycles start to done</p>
+<aside>The vectors come from Chris’ trained size1m checkpoint: 20 imagination rollouts of 15 steps, 10 observe steps and 8 directed corner cases, and main’s own golden model (golden.fixed) produces the expected h for every step as a closed loop, so h is never rewritten by the host. Main’s regression ran block 0; we ran all 8 blocks. The protocol test checks that start and host writes while busy are ignored, that done is a one-cycle pulse, that a reset mid-step leaves h untouched, and that addresses past the map read 0.</aside>
+</section>
+<section id="timing" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Results</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Timing: five versions, 1,569 → 1,344 ps</h2>
+</div>
+<table style="font-size:26px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:33%">Version</th><th style="width:12%;text-align:right">PE path</th><th style="width:22%">Slowest path</th><th style="width:9%;text-align:right">Cycles</th><th style="width:13%;text-align:right">Area µm²</th><th style="width:11%;text-align:right">Time</th></tr>
+<tr><td>First RTL: 3 accumulators + select</td><td style="text-align:right">1,569 ps</td><td>select → add → mux</td><td style="text-align:right">814</td><td style="text-align:right">72,783</td><td style="text-align:right">1.48 µs</td></tr>
+<tr><td>Accumulator ring</td><td style="text-align:right">1,488 ps</td><td>add → drain mux</td><td style="text-align:right">814</td><td style="text-align:right">68,929</td><td style="text-align:right">1.40 µs</td></tr>
+<tr><td>Drain latched from the ring</td><td style="text-align:right">1,490 ps</td><td>16×16 multiplier</td><td style="text-align:right">815*</td><td style="text-align:right">68,929</td><td style="text-align:right">1.41 µs</td></tr>
+<tr><td>Multipliers as 16×8 halves</td><td style="text-align:right">1,407 ps</td><td>3-input accumulate</td><td style="text-align:right">816*</td><td style="text-align:right">69,621</td><td style="text-align:right">1.33 µs</td></tr>
+<tr style="background:#FBE3D0"><td><b>Product stage in the PE</b></td><td style="text-align:right"><b>1,344 ps</b></td><td><b>32-bit accumulate</b></td><td style="text-align:right"><b>817</b></td><td style="text-align:right"><b>71,909</b></td><td style="text-align:right"><b>1.27 µs</b></td></tr>
+</table>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:24px 28px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Cheap wins</h3>
+<p style="font-size:24px;line-height:1.4">Each version adds at most one pipeline stage: 3 cycles in all for 14% off the clock.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:24px 28px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Balanced now</h3>
+<p style="font-size:24px;line-height:1.4">PE 1,344 ps, PWL 1,265 ps, gating 1,222 ps (down from 1,407 with the split).</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">* derived, +1 cycle per added stage; first and last versions simulated. Time includes 128 host cycles. Source: fullstep/docs/04_ws_block.md §7</p>
+<aside>All five are the same block; only the PE pipeline and, in version four, the gating unit’s multiplies change. The first RTL selected one of three accumulators with a mux before the adder; making the three accumulators a ring that rotates every cycle removed the mux and the write decode. Latching the drain from the ring registers instead of from the adder’s output took the drain mux off the path; splitting the 16×16 multiply into two 16×8 halves and then giving their sum its own stage left the plain 32-bit accumulate as the slowest path. The next bound is the PWL’s multiply-add at 1,265 ps.</aside>
+</section>
+<section id="results" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Results</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">54× faster in 2.6× less logic</h2>
+</div>
+<div style="display:flex;gap:64px;align-items:flex-start">
+<div style="width:420px;display:flex;flex-direction:column;gap:28px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#B04A12">54×</p>
+<p style="font-size:26px;color:#3D4757">faster per block step</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#14213D">2.6×</p>
+<p style="font-size:26px;color:#3D4757">less logic area</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1;color:#14213D">141×</p>
+<p style="font-size:26px;color:#3D4757">throughput per logic area</p>
+</div>
+</div>
+<table style="flex:1;font-size:26px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:34%">One block step</th><th style="width:33%;text-align:right">gru 4×4</th><th style="width:33%;text-align:right">Weight-stationary</th></tr>
+<tr><td>Start to done</td><td style="text-align:right">19,413 cycles</td><td style="text-align:right">817 cycles</td></tr>
+<tr><td>With host I/O</td><td style="text-align:right">19,541 cycles</td><td style="text-align:right">945 cycles</td></tr>
+<tr><td>Clock bound</td><td style="text-align:right">3,535 ps</td><td style="text-align:right">1,344 ps</td></tr>
+<tr style="background:#FBE3D0"><td><b>Time</b></td><td style="text-align:right"><b>69.07 µs</b></td><td style="text-align:right"><b>1.27 µs</b></td></tr>
+<tr><td>Logic area</td><td style="text-align:right">186,895 µm²</td><td style="text-align:right">71,909 µm²</td></tr>
+<tr><td>SRAM</td><td style="text-align:right">345,088 bits</td><td style="text-align:right">201,728 bits</td></tr>
+<tr><td>Configuration</td><td style="text-align:right">10,482-bit ROM</td><td style="text-align:right">none</td></tr>
+</table>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Both measured: RTL cycles; Yosys 0.33 + ABC, Nangate45 typical, standard cells only. Sources: results/step5/ · fullstep/results/ws_synth.md</p>
+<aside>Same flow and library for both designs, so the comparison is like for like: area is standard cells only, without wiring or SRAM macros, and the clock bound is ABC’s longest combinational path per module. A full GRU step of 8 blocks takes 1.27 µs with 8 arrays, as in main’s convention, or 10.2 µs on one array that holds all 8 blocks’ weights. The SRAM is smaller because there are no running sums or configuration to store.</aside>
+</section>
+<section id="next" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Next</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Where the next factor comes from</h2>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:32px">
+<div style="display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:3px solid #E07A2E;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Two MACs per PE</h3>
+<p style="font-size:26px;line-height:1.4">32-bit bank words, two weights per read: ≈ 430 cycles, ≈ 1.7× faster again, for ≈ +40–50% PE area.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">A shorter clock</h3>
+<p style="font-size:26px;line-height:1.4">A 2-stage adder inside the 3-cycle ring and a split PWL multiply-add: ≈ 1.22 ns, −9%.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">A full GRU step</h3>
+<p style="font-size:26px;line-height:1.4">8 arrays: 1.27 µs per step. One array holding all 8 blocks’ weights (1.6 Mbit): 10.2 µs.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;background:#FCFCFA;border:2px solid #C9D2DE;border-radius:16px;padding:32px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">The full acting step</h3>
+<p style="font-size:26px;line-height:1.4">The same PE runs every GEMV and BlockLinear; with x from dynhid0 on chip, the 128 host cycles go away.</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Estimates, not yet built. Source: fullstep/docs/04_ws_block.md §7 · fullstep/docs/ARCH.md (full-step sketch)</p>
+<aside>At 4×4 the biggest remaining lever is MAC throughput per PE: reading two 16-bit weights per bank access and giving each PE two multipliers halves the 780 issue cycles. The clock can drop about 9% more by pipelining the accumulate adder, which the 3-cycle ring tolerates, and the PWL’s multiply-add. For the whole acting step, the weight-stationary PE and the accumulate-and-drain pattern carry over to every dense and block layer; what changes is the set of fixed-function units after the drain (RMSNorm, SiLU, the samplers) and that x comes from the previous layer on chip.</aside>
+</section>
+</main>
+<div class="nav"></div>
+<script>
+const slides = [...document.querySelectorAll('.deck > section')];
+let cur = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const x = (innerWidth - 1920 * s) / 2, y = (innerHeight - 1080 * s) / 2;
+  slides.forEach(el => el.style.transform = `translate(${x}px, ${y}px) scale(${s})`);
+}
+function show(i) {
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((el, k) => el.classList.toggle('active', k === cur));
+  document.querySelector('.nav').textContent = `${cur + 1} / ${slides.length} · arrow keys or click`;
+  history.replaceState(null, '', '#' + (cur + 1));
+}
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(cur + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(cur - 1);
+  if (e.key === 'Home') show(0);
+  if (e.key === 'End') show(slides.length - 1);
+});
+addEventListener('click', e => show(cur + (e.clientX > innerWidth / 3 ? 1 : -1)));
+addEventListener('resize', fit);
+fit(); show(cur);
+</script>
+</body>
+</html>

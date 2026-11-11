@@ -1,0 +1,200 @@
+{
+ "measured": {
+  "cycles": {
+   "arch": "gru4",
+   "arch_opts": "gru rows=4 cols=4 mac_cols=1 act_cols=1",
+   "contexts": "3",
+   "chain_bits": "3494",
+   "runs": "3",
+   "config_loads": "3",
+   "rtl_start_to_done": "19413",
+   "rtl_with_host": "19541",
+   "model_kernel": "8645",
+   "model_config": "10482",
+   "model_total": "19127",
+   "rtl_minus_model": "286",
+   "rtl_over_model": "1.015",
+   "config_cycles": "10482",
+   "kernel_cycles_tb": "8673",
+   "run_overhead": "258",
+   "residual": "0",
+   "config_share": "0.5399",
+   "full_step_rtl_with_host": "156328",
+   "rollout_rtl_with_host": "2344920"
+  },
+  "ii": {
+   "gru_mac": 2,
+   "gru_gate_r_x": 3,
+   "gru_gate_h_x": 2
+  },
+  "fills": {
+   "gru_mac": 9,
+   "gru_gate_r_x": 7,
+   "gru_gate_h_x": 12
+  },
+  "chain_bits": 3494,
+  "path_ps": {
+   "mac_pe": 3534.76,
+   "plain_pe": 2437.34
+  },
+  "area_um2": 186894.526,
+  "pe_area_um2": {
+   "contextcell_U1": 11.704,
+   "gru_peNESW_U6": 9179.926,
+   "gru_peNESW_act_U7": 12060.706,
+   "gru_peNESW_mac_U5": 13775.342,
+   "io_32b_U3": 621.642,
+   "memoryPort_4connect_32b_U4": 477.47
+  }
+ },
+ "gru_mac_ops": {
+  "total": 29,
+  "roles": {
+   "address generation (loads)": 11,
+   "datapath: load (x or W)": 4,
+   "running sums: address": 4,
+   "running sums: store": 3,
+   "datapath: multiply": 3,
+   "datapath: accumulate": 3,
+   "loop control": 1
+  }
+ },
+ "config_options": [
+  {
+   "option": "1-bit scan chain, reloaded at every kernel switch (main)",
+   "cycles": 10482,
+   "context_slots": 3,
+   "extra_bits": 0
+  },
+  {
+   "option": "32-bit config bus from the same on-chip ROM",
+   "cycles": 330,
+   "context_slots": 3,
+   "extra_bits": 0
+  },
+  {
+   "option": "main's 3 kernels resident (II 2+3+2 = 7 context slots), switched by the context sequencer",
+   "cycles": 3,
+   "context_slots": 7,
+   "extra_bits": 4659
+  },
+  {
+   "option": "A2's 2 kernels resident (MAC II 1 + fused gate II 2 = 3 slots, as today)",
+   "cycles": 2,
+   "context_slots": 3,
+   "extra_bits": 0
+  }
+ ],
+ "points": {
+  "A0": {
+   "name": "gru 4x4 on main (measured)",
+   "config": 10482,
+   "mac": 8329,
+   "gate": 344,
+   "overhead": 258,
+   "host": 128,
+   "path": 3534.76,
+   "mac_ii": 2,
+   "mac_per_cycle": 1.4753271701284667,
+   "sram": {
+    "loads": 17355,
+    "stores": 12610
+   },
+   "total": 19541,
+   "time_us": 69.07274516000001,
+   "clock_mhz": 282.9046385044529,
+   "speedup_cycles": 1.0,
+   "speedup_time": 1.0,
+   "sram_accesses": 29965,
+   "gru_step_one_array": 156328
+  },
+  "A1": {
+   "name": "+ resident configurations, hardware trip counts",
+   "config": 3,
+   "mac": 8201,
+   "gate": 339,
+   "overhead": 6,
+   "host": 128,
+   "path": 3534.76,
+   "mac_ii": 2,
+   "sram": {
+    "loads": 17088,
+    "stores": 12416
+   },
+   "total": 8677,
+   "mac_per_cycle": 1.498353859285453,
+   "time_us": 30.67111252,
+   "clock_mhz": 282.9046385044529,
+   "speedup_cycles": 2.252045637893281,
+   "speedup_time": 2.252045637893281,
+   "sram_accesses": 29504,
+   "gru_step_one_array": 69416
+  },
+  "A2": {
+   "name": "+ address generators, accumulators instead of running sums",
+   "config": 2,
+   "mac": 4105,
+   "gate": 140,
+   "overhead": 4,
+   "host": 128,
+   "path": 2437.34,
+   "mac_ii": 1,
+   "sram": {
+    "loads": 16640,
+    "stores": 256
+   },
+   "total": 4379,
+   "mac_per_cycle": 2.9934226552984167,
+   "time_us": 10.67311186,
+   "clock_mhz": 410.2833416757613,
+   "speedup_cycles": 4.462434345741037,
+   "speedup_time": 6.471659443471813,
+   "sram_accesses": 16896,
+   "gru_step_one_array": 35032
+  },
+  "A3": {
+   "name": "+ two 16-bit weights per word, two-lane MAC PEs",
+   "config": 2,
+   "mac": 2057,
+   "gate": 140,
+   "overhead": 4,
+   "host": 128,
+   "path": 2437.34,
+   "mac_ii": 1,
+   "sram": {
+    "loads": 8448,
+    "stores": 256
+   },
+   "total": 2331,
+   "mac_per_cycle": 5.973748176956733,
+   "time_us": 5.6814395399999995,
+   "clock_mhz": 410.2833416757613,
+   "speedup_cycles": 8.383097383097383,
+   "speedup_time": 12.1576133431845,
+   "sram_accesses": 8704,
+   "gru_step_one_array": 18648
+  },
+  "A4": {
+   "name": "weight-stationary 4x4, gating unit overlapped",
+   "config": 0,
+   "mac": 784,
+   "gate": 28,
+   "overhead": 2,
+   "host": 128,
+   "path": 1430.0,
+   "mac_ii": 1,
+   "sram": {
+    "loads": 12608,
+    "stores": 64
+   },
+   "total": 942,
+   "mac_per_cycle": 15.673469387755102,
+   "time_us": 1.34706,
+   "clock_mhz": 699.3006993006993,
+   "speedup_cycles": 20.74416135881104,
+   "speedup_time": 51.27666559767198,
+   "sram_accesses": 12672,
+   "gru_step_one_array": 7536
+  }
+ }
+}

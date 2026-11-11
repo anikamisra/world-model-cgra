@@ -1,0 +1,82 @@
+{
+ "yosys": "Yosys 0.33 (git sha1 2584903a060)",
+ "liberty": "NangateOpenCellLibrary_typical.lib",
+ "liberty_sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+ "total_area_um2": 71909.4,
+ "modules": {
+  "ws_gru_block": {
+   "area_um2": 509.1,
+   "delay_ps": 400.3
+  },
+  "ws_pe": {
+   "area_um2": 3672.1,
+   "delay_ps": 1343.9
+  },
+  "ws_pwl": {
+   "area_um2": 1565.4,
+   "delay_ps": 1265.3
+  },
+  "ws_gate": {
+   "area_um2": 7949.9,
+   "delay_ps": 1221.8
+  }
+ },
+ "instances": {
+  "ws_pe": 16,
+  "ws_gate": 1,
+  "ws_pwl": 3
+ },
+ "max_delay_ps": 1343.9,
+ "max_delay_module": "ws_pe",
+ "memories": {
+  "banks": {
+   "count": 16,
+   "words": 780,
+   "bits": 16,
+   "ports": "1 RW"
+  },
+  "x": {
+   "count": 1,
+   "words": 64,
+   "bits": 16,
+   "ports": "1 RW"
+  },
+  "h": {
+   "count": 1,
+   "words": 64,
+   "bits": 16,
+   "ports": "1 R + 1 W"
+  }
+ },
+ "sram_bits": 201728,
+ "comparison": {
+  "gru4": {
+   "start_to_done": 19413,
+   "with_host": 19541,
+   "path_ps": 3534.76,
+   "area_um2": 186894.526,
+   "sram_bits": 345088,
+   "rom_bits": 10482,
+   "time_us": 69.073,
+   "clock_mhz": 282.9,
+   "gru_step_8_arrays_us": 69.073,
+   "gru_step_1_array_us": 552.584
+  },
+  "ws": {
+   "start_to_done": 817,
+   "with_host": 945,
+   "path_ps": 1343.9,
+   "area_um2": 71909.4,
+   "sram_bits": 201728,
+   "rom_bits": 0,
+   "time_us": 1.27,
+   "clock_mhz": 744.1,
+   "gru_step_8_arrays_us": 1.27,
+   "gru_step_1_array_us": 10.16
+  },
+  "speedup_time": 54.4,
+  "speedup_cycles": 20.7,
+  "area_ratio": 2.6,
+  "perf_per_area_ratio": 141.4
+ }
+}

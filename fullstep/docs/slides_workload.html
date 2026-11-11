@@ -1,0 +1,444 @@
+<!doctype html>
+<!--
+  DreamerV3 workload deck (branch jiyoon), 12 slides, 1920x1080.
+  The same slides as the claude.ai deck "DreamerV3 Workload"; each <section> is one slide and its <aside> holds the
+  speaker notes. Every number cites its source on the slide: fullstep/results/workload.md,
+  fullstep/results/kernel_inventory.md (written by fullstep/eval/workload.py and kernel_inventory.py), and the
+  DreamerV3 paper / code at e01491f. Open in a browser; arrow keys or click to move; print to PDF for handouts.
+  The PDF next to this file (slides_workload.pdf) is the same deck, rendered with the fonts embedded.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DreamerV3 Workload</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400..700&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #0B1220; height: 100%; }
+body { font-family: 'IBM Plex Sans', Arial, sans-serif; }
+.deck { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+.deck > section { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
+  transform-origin: 0 0; visibility: hidden; }
+.deck > section.active { visibility: visible; }
+h1, h2, h3, p { font-weight: inherit; }
+h1, h2, h3 { font-weight: 600; }
+ul, ol { padding-left: 1.2em; }
+li + li { margin-top: 0.25em; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bottom: 1px solid #C9D2DE; }
+th { font-weight: 600; color: #14213D; border-bottom: 2px solid #14213D; }
+aside { display: none; }
+.nav { position: fixed; right: 16px; bottom: 12px; color: #9FB0CF; font: 14px Arial, sans-serif; }
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  html, body { background: none; height: auto; }
+  .deck { width: auto; height: auto; overflow: visible; }
+  .deck > section { position: relative !important; visibility: visible !important; transform: none !important;
+    break-after: page; page-break-after: always; }
+  .nav { display: none; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section id="cover" data-transition="fade" style="background:#14213D;color:#F7F6F2;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;justify-content:space-between;gap:40px">
+<div style="display:flex;flex-direction:column;gap:24px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#8FB4FF">EECS 573 · world-model-cgra · branch jiyoon</p>
+<h1 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:96px;font-weight:700;line-height:1.05;color:#F7F6F2">DreamerV3, end to end: what it learns and what it runs</h1>
+<p style="font-size:32px;line-height:1.4;color:#C9D6EE">A workload analysis of training and acting (size1m, walker-walk), read off DreamerV3’s own code, before we build the full acting-step CGRA.</p>
+</div>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#1E2F52;padding:40px;border-radius:16px">
+<p style="font-size:24px;color:#C9D6EE">Per acting step</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1;color:#F7F6F2">375,424</p>
+<p style="font-size:24px;line-height:1.4;color:#C9D6EE">MACs, observation in, action out</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#1E2F52;padding:40px;border-radius:16px">
+<p style="font-size:24px;color:#C9D6EE">Trained values on the chip</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1;color:#F7F6F2">379,404</p>
+<p style="font-size:24px;line-height:1.4;color:#C9D6EE">41 tensors, 54% of the model’s parameters</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#1E2F52;padding:40px;border-radius:16px">
+<p style="font-size:24px;color:#C9D6EE">Training vs acting</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1;color:#F2A65A">38,738×</p>
+<p style="font-size:24px;line-height:1.4;color:#C9D6EE">more MACs per environment step</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#9FB0CF">Sources: fullstep/results/workload.md · fullstep/results/kernel_inventory.md · DreamerV3 @ e01491f</p>
+<aside>This deck answers four questions before any architecture change: why DreamerV3 is a world model, how it trains, what one acting step computes, and which trained values the chip needs. Every number comes from scripts that trace DreamerV3's own code (size1m preset, walker-walk spaces).</aside>
+</section>
+<section id="worldmodel" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Background</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Why DreamerV3 is a world model</h2>
+</div>
+<table style="font-size:26px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:30%">RSSM part (paper eq. 1)</th><th style="width:40%">What it learns</th><th style="width:30%">When it runs</th></tr>
+<tr><td>Sequence model</td><td>h(t) = f(h(t−1), z(t−1), a(t−1))</td><td>every step</td></tr>
+<tr><td>Encoder (posterior)</td><td>z(t) ~ q(z | h(t), x(t))</td><td>a real observation exists</td></tr>
+<tr><td>Dynamics predictor (prior)</td><td>ẑ(t) ~ p(ẑ | h(t))</td><td>imagination</td></tr>
+<tr><td>Reward, continue heads</td><td>r̂(t), ĉ(t) from h(t), z(t)</td><td>training</td></tr>
+<tr><td>Decoder</td><td>x̂(t) from h(t), z(t)</td><td>training</td></tr>
+</table>
+<div style="display:flex;flex-direction:column;gap:12px;background:#14213D;padding:40px 48px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:36px;font-weight:700;line-height:1.2;color:#F7F6F2">The prior is what makes it a world model</h3>
+<p style="font-size:28px;line-height:1.4;color:#C9D6EE">It predicts the next latent with no observation, so the model rolls forward on its own: it imagines. The actor and critic learn only from imagined trajectories; the real environment collects data and receives actions.</p>
+</div>
+<p style="font-size:24px;line-height:1.4;color:#5B6573">size1m: h = 512 values in 8 blocks; z = 32 categorical variables × 4 classes, sampled with a 1% uniform mix.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: Hafner et al., arXiv 2301.04104v2, eq. 1 and Fig. 3 · dreamerv3/rssm.py @ e01491f</p>
+<aside>The world model has five learned parts. Only two of them, the sequence model and the posterior, are needed when the trained agent acts. The prior is needed for imagination. Reward, continue and decoder exist to train the latent space and the actor.</aside>
+</section>
+<section id="loops" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:56px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">How it runs</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Two loops: acting in the environment, training on replay</h2>
+</div>
+<div style="display:flex;gap:20px;align-items:center">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Environment</h3>
+<p style="font-size:24px;line-height:1.4">16 walker-walk instances: obs 24, action 6</p>
+</div>
+<p style="font-size:44px;color:#2457B8">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:3px solid #E07A2E;padding:32px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Acting</h3>
+<p style="font-size:24px;line-height:1.4">Agent.policy, one step per environment step</p>
+</div>
+<p style="font-size:44px;color:#2457B8">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Replay buffer</h3>
+<p style="font-size:24px;line-height:1.4">obs, action, reward, latent states</p>
+</div>
+<p style="font-size:44px;color:#2457B8">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Training step</h3>
+<p style="font-size:24px;line-height:1.4">batch 16 × 64; new weights back to acting</p>
+</div>
+</div>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;font-weight:700;color:#14213D">1 : 1</p>
+<p style="font-size:26px;line-height:1.4">gradient steps per environment step (train ratio 1024 ÷ 16 × 64 replayed steps)</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;font-weight:700;color:#14213D">1.1 M</p>
+<p style="font-size:26px;line-height:1.4">environment steps per training run (dmc_proprio config)</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;font-weight:700;color:#B04A12">Deploy</p>
+<p style="font-size:26px;line-height:1.4">training stops; acting runs alone, weights frozen: the chip’s job</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: dreamerv3/configs.yaml (defaults, dmc_proprio) · embodied/run/train.py · fullstep/results/workload.md</p>
+<aside>During training both loops run together: every environment step is followed by one gradient step. After training, only the acting box remains, with frozen weights. That box is what the CGRA replaces.</aside>
+</section>
+<section id="phases" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:48px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Training</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">One training step has three phases</h2>
+</div>
+<div style="display:flex;gap:32px;align-items:stretch">
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;background:#FCFCFA;border:2px solid #C9D2DE;padding:40px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:36px;font-weight:700;color:#14213D">1. World model</h3>
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;font-weight:700;color:#2457B8">10.9%</p>
+<ul style="font-size:24px;line-height:1.35">
+<li>16 replayed sequences × 64 steps</li>
+<li>Encoder, RSSM observe, prior, decoder, reward, continue</li>
+<li>Losses: reconstruction, reward, continue, two KL terms</li>
+</ul>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;background:#FCFCFA;border:3px solid #E07A2E;padding:40px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:36px;font-weight:700;color:#14213D">2. Imagination</h3>
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;font-weight:700;color:#B04A12">39.0%</p>
+<ul style="font-size:24px;line-height:1.35">
+<li>From all 1,024 posterior states</li>
+<li>Prior, sequence model and actor for 15 steps</li>
+<li>Forward only: no gradient into the world model</li>
+</ul>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;background:#FCFCFA;border:2px solid #C9D2DE;padding:40px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:36px;font-weight:700;color:#14213D">3. Actor-critic</h3>
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;font-weight:700;color:#2457B8">50.1%</p>
+<ul style="font-size:24px;line-height:1.35">
+<li>Reward, continue, critic on imagined states → λ-returns</li>
+<li>Critic: 255-bin two-hot, slow EMA copy</li>
+<li>Actor: REINFORCE on normalized returns</li>
+</ul>
+</div>
+</div>
+<p style="font-size:26px;line-height:1.4;color:#3D4757">Shares of 14.5 G MACs per step, forward + backward. One optimizer (AGC + LaProp) updates every module.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: fullstep/results/workload.md (jax.grad of Agent.loss, batch 16 × 64) · dreamerv3/agent.py · paper eq. 2–7</p>
+<aside>Imagination is highlighted because it is pure forward inference inside training: stop-gradient on the imagined features means it never runs backward. The actor-critic phase is the largest because five heads run on all 16,384 imagined states, and the actor and critic also run backward. World-model losses: reconstruction (symlog squared error), reward (two-hot), continue (logistic), and KL between posterior and prior as the dynamics loss (weight 1) and the representation loss (weight 0.1), each with 1 nat of free bits.</aside>
+</section>
+<section id="split" data-transition="fade" style="background:#14213D;color:#F7F6F2;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;justify-content:space-between;gap:48px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#8FB4FF">Training vs acting</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1;color:#F7F6F2">Per environment step, training costs 38,738× more than acting</h2>
+</div>
+<div style="display:flex;gap:48px;align-items:end">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:120px;font-weight:700;line-height:1;color:#F2A65A">14.5 G</p>
+<p style="font-size:30px;line-height:1.4;color:#C9D6EE">MACs: one training step, forward + backward</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:120px;font-weight:700;line-height:1;color:#8FB4FF">375 k</p>
+<p style="font-size:30px;line-height:1.4;color:#C9D6EE">MACs: one acting step, observation → action</p>
+</div>
+</div>
+<p style="font-size:32px;line-height:1.4;color:#F7F6F2">Training stays on the GPU. The chip runs the deployed agent: acting with frozen weights. Imagination (39% of training) is the same forward-only work, so it is the natural next target.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#9FB0CF">Sources: fullstep/results/workload.md · train ratio 1024 = one training step per environment step</p>
+<aside>The ratio uses the default walker-walk configuration: 16 environments, train ratio 1024, batch 16 by 64. Counting only MACs, dead code removed as XLA does. The optimizer adds elementwise work per parameter but no MACs.</aside>
+</section>
+<section id="dataflow" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:48px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Acting</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">One acting step: observation in, action out</h2>
+</div>
+<div style="display:flex;gap:8px;align-items:stretch">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:24px;border-radius:12px">
+<p style="font-size:24px;font-weight:600;color:#2457B8">S0</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:30px;font-weight:700;color:#14213D">Input</h3>
+<p style="font-size:24px;line-height:1.35">symlog(obs 24), clip(a), reset masks</p>
+</div>
+<p style="font-size:32px;color:#2457B8;align-self:center">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:24px;border-radius:12px">
+<p style="font-size:24px;font-weight:600;color:#2457B8">S1</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:30px;font-weight:700;color:#14213D">Encoder</h3>
+<p style="font-size:24px;line-height:1.35">3 Linear layers → tokens (64)</p>
+</div>
+<p style="font-size:32px;color:#2457B8;align-self:center">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:24px;border-radius:12px">
+<p style="font-size:24px;font-weight:600;color:#2457B8">S2</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:30px;font-weight:700;color:#14213D">Core inputs</h3>
+<p style="font-size:24px;line-height:1.35">dynin0/1/2, dynhid0 → xg (8 × 64)</p>
+</div>
+<p style="font-size:32px;color:#2457B8;align-self:center">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:3px solid #E07A2E;padding:24px;border-radius:12px">
+<p style="font-size:24px;font-weight:600;color:#B04A12">S3 · main today</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:30px;font-weight:700;color:#14213D">GRU</h3>
+<p style="font-size:24px;line-height:1.35">dyngru + gates → new h (512)</p>
+</div>
+<p style="font-size:32px;color:#2457B8;align-self:center">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:24px;border-radius:12px">
+<p style="font-size:24px;font-weight:600;color:#2457B8">S4</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:30px;font-weight:700;color:#14213D">Posterior</h3>
+<p style="font-size:24px;line-height:1.35">obs0, obslogit → sample z (32 × 4)</p>
+</div>
+<p style="font-size:32px;color:#2457B8;align-self:center">→</p>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:24px;border-radius:12px">
+<p style="font-size:24px;font-weight:600;color:#2457B8">S5</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:30px;font-weight:700;color:#14213D">Actor</h3>
+<p style="font-size:24px;line-height:1.35">3 Linear + 2 heads → sample a (6)</p>
+</div>
+</div>
+<div style="display:flex;gap:32px;align-items:center;background:#14213D;padding:32px 40px;border-radius:16px">
+<p style="font-size:26px;font-weight:600;color:#F7F6F2">Kept between steps:</p>
+<p style="font-size:26px;background:#2457B8;color:#F7F6F2;padding:8px 20px;border-radius:24px">h: 512 values</p>
+<p style="font-size:26px;background:#2457B8;color:#F7F6F2;padding:8px 20px;border-radius:24px">z: 32 × 4 one-hot</p>
+<p style="font-size:26px;background:#2457B8;color:#F7F6F2;padding:8px 20px;border-radius:24px">a: 6 values</p>
+</div>
+<p style="font-size:28px;line-height:1.4;color:#3D4757">Three state updates per step (h in S3, z in S4, a in S5) instead of the GRU’s one. The host only writes 24 observation values and reads 6 action values.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: dreamerv3/agent.py Agent.policy · dreamerv3/rssm.py _observe, _core · fullstep/results/kernel_inventory.md</p>
+<aside>Agent.policy calls the encoder, one step of RSSM.observe, and the actor. The decoder is not called when acting. The new h, the sampled z and the sampled action are all carried into the next step, where the reset flag can zero them.</aside>
+</section>
+<section id="stages" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:32px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Acting</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Every stage repeats the GRU’s three parts</h2>
+</div>
+<p style="font-size:26px;line-height:1.4;color:#3D4757">main splits its kernel into (1) MAC, (2) activation, (3) state update. S0 (symlog, clip, reset) has no MAC.</p>
+<table style="font-size:24px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:15%">Stage</th><th style="width:31%">(1) MAC</th><th style="width:29%">(2) Nonlinearity</th><th style="width:25%">(3) Update / output</th></tr>
+<tr><td>S1 Encoder</td><td>24→64, 64→64, 64→64</td><td>RMSNorm(64) + SiLU, ×3</td><td>tokens (64)</td></tr>
+<tr><td>S2 Core inputs</td><td>dynin0/1/2 → 64; dynhid0 8 × (256→64)</td><td>RMSNorm + SiLU; one RMSNorm over all 512</td><td>xg (8 × 64)</td></tr>
+<tr style="background:#FBE9DC"><td>S3 GRU</td><td>dyngru 8 × (64→192)</td><td>σ(r), tanh(r⊙c), σ(u − 1)</td><td>h ← h + u⊙(c − h)</td></tr>
+<tr><td>S4 Posterior</td><td>obs0 576→64; obslogit 64→128</td><td>RMSNorm + SiLU; unimix softmax</td><td>z ← sample (32 × 4)</td></tr>
+<tr><td>S5 Actor</td><td>640→64, 64→64, 64→64; heads 64→6 ×2</td><td>RMSNorm + SiLU; tanh, 0.1 + 0.9σ(s + 2)</td><td>a ← tanh(m) + std·ε</td></tr>
+</table>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Highlighted: the only stage main runs today · Sources: fullstep/docs/02_dreamerv3_workload.md §3 · fullstep/results/kernel_inventory.md</p>
+<aside>Read each row left to right as the GRU kernel's three parts. Eleven of the fifteen Linear layers end in RMSNorm plus SiLU, so one fused normalize-and-activate unit covers most of part 2. Part 3 is where the step differs most from the GRU: two of the three state updates are random samples, so the chip needs a random-number source and two samplers.</aside>
+</section>
+<section id="macs" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:48px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Acting</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Where the 375 k MACs of an acting step go</h2>
+</div>
+<div style="display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;gap:24px;align-items:center">
+<p style="width:380px;font-size:26px;color:#14213D">dynhid0 (S2)</p>
+<div style="width:960px;height:44px;background:#2457B8;border-radius:6px"></div>
+<p style="font-size:26px;color:#14213D">131,072 · 34.9%</p>
+</div>
+<div style="display:flex;gap:24px;align-items:center">
+<p style="width:380px;font-size:26px;font-weight:600;color:#B04A12">dyngru (S3), on main</p>
+<div style="width:720px;height:44px;background:#E07A2E;border-radius:6px"></div>
+<p style="font-size:26px;color:#14213D">98,304 · 26.2%</p>
+</div>
+<div style="display:flex;gap:24px;align-items:center">
+<p style="width:380px;font-size:26px;color:#14213D">actor (S5)</p>
+<div style="width:366px;height:44px;background:#2457B8;border-radius:6px"></div>
+<p style="font-size:26px;color:#14213D">49,920 · 13.3%</p>
+</div>
+<div style="display:flex;gap:24px;align-items:center">
+<p style="width:380px;font-size:26px;color:#14213D">posterior (S4)</p>
+<div style="width:330px;height:44px;background:#2457B8;border-radius:6px"></div>
+<p style="font-size:26px;color:#14213D">45,056 · 12.0%</p>
+</div>
+<div style="display:flex;gap:24px;align-items:center">
+<p style="width:380px;font-size:26px;color:#14213D">dynin0/1/2 (S2)</p>
+<div style="width:303px;height:44px;background:#2457B8;border-radius:6px"></div>
+<p style="font-size:26px;color:#14213D">41,344 · 11.0%</p>
+</div>
+<div style="display:flex;gap:24px;align-items:center">
+<p style="width:380px;font-size:26px;color:#14213D">encoder (S1)</p>
+<div style="width:71px;height:44px;background:#2457B8;border-radius:6px"></div>
+<p style="font-size:26px;color:#14213D">9,728 · 2.6%</p>
+</div>
+</div>
+<p style="font-size:28px;line-height:1.4;color:#3D4757">main runs dyngru and its gates: 26% of the MACs. MACs are about 95% of the step’s arithmetic; the other 5% is nonlinear work main does not have yet (11 RMSNorms, two samplers, symlog).</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Dense MACs as JAX computes them (one-hot inputs counted densely) · Source: fullstep/results/kernel_inventory.md</p>
+<aside>dynhid0 and dyngru, the two block-diagonal layers, are 61% of the MACs together. Supporting the full step means adding the 74% outside dyngru, plus the nonlinear kernels. With one-hot inputs read as gathers, dynin1 and the z part of the actor's first layer shrink four-fold, to 363 k MACs in total.</aside>
+</section>
+<section id="kernels" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Acting</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">The kernels a full acting step needs</h2>
+</div>
+<table style="font-size:24px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:38%">Kernel (from the traced code)</th><th style="width:37%">Per acting step</th><th style="width:25%">On main today</th></tr>
+<tr><td>GEMV, 13 Linear layers</td><td>146,048 MACs</td><td>no</td></tr>
+<tr style="background:#FBE9DC"><td>Block GEMV: dynhid0, dyngru</td><td>229,376 MACs</td><td>dyngru only</td></tr>
+<tr><td>RMSNorm + SiLU</td><td>11 times: 10 of length 64, 1 of 512</td><td>no</td></tr>
+<tr style="background:#FBE9DC"><td>GRU gates and h update</td><td>512 outputs</td><td>yes</td></tr>
+<tr><td>Posterior: unimix softmax + sample</td><td>32 groups × 4 classes</td><td>no</td></tr>
+<tr><td>Action head + Gaussian sample</td><td>6 values</td><td>no (tanh, sigmoid exist)</td></tr>
+<tr><td>symlog, action clip, reset masks</td><td>24, 6 and 3 vectors</td><td>no</td></tr>
+<tr><td>Random numbers</td><td>38 words (134 in DreamerV3)</td><td>no</td></tr>
+</table>
+<p style="font-size:26px;line-height:1.4;color:#3D4757">Not needed on chip: the isfinite checks, unused entropy terms and the straight-through softmax that DreamerV3 also traces.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Source: fullstep/results/kernel_inventory.md (443 primitives of Agent.policy, each attributed to a source line)</p>
+<aside>The inventory script traces DreamerV3's own Agent.policy to a jaxpr and assigns each of its 443 primitives to exactly one kernel class, so this list is complete. DreamerV3 samples the posterior with Gumbel-max, which draws 128 random numbers for 32 samples; inverse-CDF sampling from the same distribution needs 32, plus 6 for the action noise.</aside>
+</section>
+<section id="params" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Training output</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Training produces 706,980 parameters</h2>
+</div>
+<div style="display:flex;gap:48px;align-items:start">
+<table style="width:1060px;font-size:24px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:52%">Module</th><th style="width:26%">Needed for</th><th style="width:22%;text-align:right">Parameters</th></tr>
+<tr style="background:#DCE6F7"><td>RSSM sequence model</td><td>acting</td><td style="text-align:right">273,664</td></tr>
+<tr style="background:#DCE6F7"><td>actor</td><td>acting</td><td style="text-align:right">50,316</td></tr>
+<tr style="background:#DCE6F7"><td>RSSM posterior</td><td>acting</td><td style="text-align:right">45,312</td></tr>
+<tr style="background:#DCE6F7"><td>encoder</td><td>acting</td><td style="text-align:right">10,112</td></tr>
+<tr><td>RSSM prior</td><td>imagination</td><td style="text-align:right">45,440</td></tr>
+<tr><td>critic</td><td>training only</td><td style="text-align:right">66,111</td></tr>
+<tr><td>slow critic (EMA copy)</td><td>training only</td><td style="text-align:right">66,111</td></tr>
+<tr><td>reward head</td><td>training only</td><td style="text-align:right">57,663</td></tr>
+<tr><td>decoder</td><td>training only</td><td style="text-align:right">51,096</td></tr>
+<tr><td>continue head</td><td>training only</td><td style="text-align:right">41,153</td></tr>
+</table>
+<div style="flex:1;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px;background:#14213D;padding:36px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#F7F6F2">379,404</p>
+<p style="font-size:26px;line-height:1.4;color:#C9D6EE">for acting (54%): the shaded rows</p>
+</div>
+<p style="font-size:26px;line-height:1.4;color:#3D4757">The training-only heads never reach the chip, but they must be trained: the actor learns only through their predictions on imagined states.</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Source: fullstep/results/workload.md (nj.init of Agent.loss, size1m) · plus 2 normalizer statistics, training only</p>
+<aside>Counts include weights, biases and RMSNorm scales. The slow critic is an exponential moving average of the critic, updated by rule, not by gradients; the return normalizer keeps two running statistics. Imagination would add the prior's 45,440 parameters to the chip.</aside>
+</section>
+<section id="tensors" data-transition="fade" style="background:#F7F6F2;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:36px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Training output</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">The 41 tensors the acting chip loads</h2>
+</div>
+<table style="font-size:24px;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif">
+<tr><th style="width:17%">Group</th><th style="width:51%">Tensors (DreamerV3 names; each Linear = kernel + bias)</th><th style="width:12%;text-align:right">Values</th><th style="width:20%">Status</th></tr>
+<tr><td>encoder</td><td>enc/mlp0..2, enc/mlp0..2norm/scale</td><td style="text-align:right">10,112</td><td>export</td></tr>
+<tr style="background:#DCE6F7"><td>sequence model</td><td>dyn/dynin0..2, dynhid0, dyngru, and their norm scales</td><td style="text-align:right">273,664</td><td>have (npz)</td></tr>
+<tr><td>posterior</td><td>dyn/obs0, obs0norm/scale, dyn/obslogit</td><td style="text-align:right">45,312</td><td>export</td></tr>
+<tr><td>actor</td><td>pol/mlp/linear0..2, norm0..2/scale, pol/head/action/mean, stddev</td><td style="text-align:right">50,316</td><td>export</td></tr>
+</table>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:3px solid #E07A2E;padding:32px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">To do: 27 tensors, 105,740 values</h3>
+<p style="font-size:24px;line-height:1.4">Only the 14 sequence-model tensors (72%) are in params/size1m_core_params.npz. Export the rest from the trained agent.pkl.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Not trained</h3>
+<p style="font-size:24px;line-height:1.4">Fixed by the config: RMSNorm ε, update-gate −1, unimix 1%, std range [0.1, 1]. Derived by us after training: fixed-point formats.</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: fullstep/results/workload.md · fullstep/docs/02_dreamerv3_workload.md §4 · params/size1m_core_params.npz</p>
+<aside>Tensor count: encoder 9 (three Linear layers with kernel and bias, three norm scales), sequence model 14, posterior 5, actor 13. The checkpoint is a plain pickle at LOGDIR/ckpt/latest/agent.pkl; fullstep/golden/params_io.load_checkpoint already reads it and keeps exactly the policy tensors.</aside>
+</section>
+<section id="roadmap" data-transition="fade" style="background:#EEF1F5;color:#3D4757;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:48px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<p style="font-size:24px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#2457B8">Next</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:64px;font-weight:700;line-height:1.1;color:#14213D">Six steps to support the whole acting step</h2>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:3px solid #E07A2E;padding:32px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:44px;font-weight:700;color:#B04A12">1</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Weights</h3>
+<p style="font-size:24px;line-height:1.4">Export the 41 acting tensors (and the prior’s 8) from the trained checkpoint.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:44px;font-weight:700;color:#2457B8">2</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Kernel specs</h3>
+<p style="font-size:24px;line-height:1.4">Shapes, formats and golden function for each stage; the golden model exists.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:44px;font-weight:700;color:#2457B8">3</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Accuracy</h3>
+<p style="font-size:24px;line-height:1.4">bf16 criterion and format calibration on the trained weights, in closed loop.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:44px;font-weight:700;color:#2457B8">4</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">Architecture</h3>
+<p style="font-size:24px;line-height:1.4">Choose the direction that fixes MAC throughput and reconfiguration cost.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:44px;font-weight:700;color:#2457B8">5</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">RTL</h3>
+<p style="font-size:24px;line-height:1.4">Each unit, then the whole step, bit-exact against the golden model.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;background:#FCFCFA;border:2px solid #C9D2DE;padding:32px;border-radius:16px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:44px;font-weight:700;color:#2457B8">6</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:32px;font-weight:700;color:#14213D">System test</h3>
+<p style="font-size:24px;line-height:1.4">The chip in the loop with walker-walk, compared on episode return.</p>
+</div>
+</div>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#5B6573">Sources: fullstep/docs/01_analysis.md §4–5 · fullstep/docs/02_dreamerv3_workload.md §5</p>
+<aside>Step 1 is the only blocker that needs the GPU server: everything after it can run from the exported tensors. Step 4's options, from the analysis of main: extend the CGRA-ME flow, build a custom array, or a hybrid.</aside>
+</section>
+</main>
+<div class="nav"></div>
+<script>
+const slides = [...document.querySelectorAll('.deck > section')];
+let cur = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const x = (innerWidth - 1920 * s) / 2, y = (innerHeight - 1080 * s) / 2;
+  slides.forEach(el => el.style.transform = `translate(${x}px, ${y}px) scale(${s})`);
+}
+function show(i) {
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((el, k) => el.classList.toggle('active', k === cur));
+  document.querySelector('.nav').textContent = `${cur + 1} / ${slides.length} · arrow keys or click`;
+  history.replaceState(null, '', '#' + (cur + 1));
+}
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(cur + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(cur - 1);
+  if (e.key === 'Home') show(0);
+  if (e.key === 'End') show(slides.length - 1);
+});
+addEventListener('click', e => show(cur + (e.clientX > innerWidth / 3 ? 1 : -1)));
+addEventListener('resize', fit);
+fit(); show(cur);
+</script>
+</body>
+</html>

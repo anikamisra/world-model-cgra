@@ -6,6 +6,13 @@ actor MLPHead (bounded normal). Sampling uses the caller's noise words exactly a
 fullstep.golden.dreamer_ref does, so the two agree to float32 rounding
 (fullstep/tests/test_float_ref.py checks it against the real DreamerV3 code).
 
+noise_words selects the sampler per draw:
+  u16 [S]     inverse CDF, u = U16 / 2^16 (the on-chip RNG path)
+  gumbel [S, C]  DreamerV3's own sampler: z = argmax(log(unimix probs) + g), as
+              jax.random.categorical does on the unimix logits (replays a recorded trace)
+  g32 [A]     eps = gauss_exact(word) (the on-chip RNG path)
+  eps [A]     eps given directly as floats (replays a recorded trace)
+
 state = dict(deter [D] float32, stoch [S, C] one-hot float32, prevact [A] float32).
 """
 import numpy as np
@@ -76,6 +83,12 @@ def sample_categorical(probs, u):
   return np.minimum(idx, probs.shape[-1] - 1)
 
 
+def sample_gumbel(probs, gumbel):
+  """DreamerV3's sampler: argmax(log(probs) + g) per group (g [S, C] standard Gumbel)."""
+  mixlogit = np.log(np.asarray(probs, F32)).astype(F32)
+  return np.argmax(mixlogit + np.asarray(gumbel, F32).reshape(mixlogit.shape), -1)
+
+
 def initial_state(dims):
   return dict(deter=np.zeros(dims.deter, F32), stoch=np.zeros((dims.stoch, dims.classes), F32),
               prevact=np.zeros(dims.act, F32))
@@ -113,7 +126,10 @@ def step(p, dims, state, obs, is_first, noise_words):
   o = dense_norm_silu(np.concatenate([deter, tokens]), p, 'dyn/obs0', 'dyn/obs0norm')
   logits = linear(o, p, 'dyn/obslogit').reshape(dims.stoch, dims.classes)
   probs = unimix_probs(logits)
-  idx = sample_categorical(probs, noise_lib.u16_to_float(noise_words['u16']))
+  if 'gumbel' in noise_words:
+    idx = sample_gumbel(probs, noise_words['gumbel'])
+  else:
+    idx = sample_categorical(probs, noise_lib.u16_to_float(noise_words['u16']))
   stoch = np.eye(dims.classes, dtype=F32)[idx]
   it.update(o=o, logits=logits, probs=probs, z=idx)
   # Actor.
@@ -124,7 +140,10 @@ def step(p, dims, state, obs, is_first, noise_words):
   mean = np.tanh(linear(x, p, 'pol/head/action/mean')).astype(F32)
   std = ((M.MAXSTD - M.MINSTD) * sigmoid(linear(x, p, 'pol/head/action/stddev') + F32(2))
          + M.MINSTD).astype(F32)
-  eps = noise_lib.gauss_exact(noise_words['g32']).astype(F32)
+  if 'eps' in noise_words:
+    eps = np.asarray(noise_words['eps'], F32)
+  else:
+    eps = noise_lib.gauss_exact(noise_words['g32']).astype(F32)
   act = (eps * std + mean).astype(F32)
   it.update(mean=mean, std=std, eps=eps)
   it['pre'] = dict(_PRE)

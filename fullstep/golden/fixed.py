@@ -17,6 +17,14 @@ Number formats
   RMSNorm scale    int16 Q(15-sf).sf, sf per layer
   r, c, u, tanh    Q0.15 (teammate's 128-segment table)
   action           int16 Q4.11 (output); clipped to [-1, 1] as the next step's a_prev
+
+Noise (noise_words of step_fx), per draw:
+  u16 [S]        hardware sampler: integer inverse CDF of the unimix probabilities (categorical_fx)
+  gumbel [S, C]  verification sampler: DreamerV3's own Gumbel-max, z = argmax(ln R_k + g_k) on the
+                 same exact integer unimix weights (categorical_gumbel_fx); replays a recorded
+                 DreamerV3 trace. Not a hardware specification: the noise and the log are float64.
+  g32 [A]        hardware Gaussian: eps = gauss_icdf_fx(word), Q3.12
+  eps [A]        verification: eps given as floats, quantized to Q3.12 (round half up, saturate)
 """
 import dataclasses
 
@@ -232,13 +240,8 @@ def categorical_fx(acc, wf, u16):
     R_k = sum_{j <= k} ((DEN - NUM) * C * e_j + NUM * Z)                 (exact integers)
   probs (float, for reporting) = R_k increments / (DEN * C * Z).
   """
-  acc = np.asarray(acc, np.int64)
-  S, C = acc.shape
-  d = acc - acc.max(-1, keepdims=True)
-  dq = np.maximum(rshift(d, wf - 4), -(16 << 15))
-  e = sfu.exp_neg_fx(dq)
-  Z = e.sum(-1, keepdims=True)
-  inc = (UNIMIX_DEN - UNIMIX_NUM) * C * e + UNIMIX_NUM * Z
+  inc, Z, dq, e = unimix_weights_fx(acc, wf)
+  C = inc.shape[-1]
   R = np.cumsum(inc, -1)
   lhs = np.asarray(u16, np.int64)[:, None] * (UNIMIX_DEN * C) * Z
   hit = lhs < (R << 16)
@@ -247,22 +250,51 @@ def categorical_fx(acc, wf, u16):
   return idx, probs, dict(dq=dq, e=e)
 
 
+def unimix_weights_fx(acc, wf):
+  """acc [S, C] int32 logits -> (inc [S, C], Z [S, 1], dq, e): exact integer unimix weights,
+  p_k = inc_k / (DEN * C * Z) with inc_k = (DEN - NUM) C e_k + NUM Z (see categorical_fx)."""
+  acc = np.asarray(acc, np.int64)
+  C = acc.shape[-1]
+  d = acc - acc.max(-1, keepdims=True)
+  dq = np.maximum(rshift(d, wf - 4), -(16 << 15))
+  e = sfu.exp_neg_fx(dq)
+  Z = e.sum(-1, keepdims=True)
+  inc = (UNIMIX_DEN - UNIMIX_NUM) * C * e + UNIMIX_NUM * Z
+  return inc, Z, dq, e
+
+
+def categorical_gumbel_fx(acc, wf, gumbel):
+  """Verification sampler (DreamerV3's Gumbel-max): acc [S, C], gumbel [S, C] floats -> (idx, probs).
+
+  z = argmax_k (ln inc_k + g_k): ln p_k differs from ln inc_k by a per-group constant, so this is
+  argmax(ln p_k + g_k), DreamerV3's jax.random.categorical on the unimix logits."""
+  inc, Z, dq, e = unimix_weights_fx(acc, wf)
+  C = inc.shape[-1]
+  score = np.log(inc.astype(np.float64)) + np.asarray(gumbel, np.float64).reshape(inc.shape)
+  idx = np.argmax(score, -1)
+  probs = inc / (UNIMIX_DEN * C * Z).astype(np.float64)
+  return idx, probs, dict(dq=dq, e=e)
+
+
 MEAN_FRAC = 15                            # action mean pre-activation: Q4.15 (20 bits)
 
 
-def action_fx(acc_mean, acc_std, wf_mean, wf_std, g32):
+EPS_FRAC = 12                             # action noise eps: Q3.12
+
+
+def action_fx(acc_mean, acc_std, wf_mean, wf_std, g32=None, eps=None):
   """Bounded-normal action: a = tanh(mean) + (0.1 + 0.9 sigmoid(std + 2)) eps, in Q4.11.
 
   m = tanh_fine(sat20(rshift(acc_mean, wf - 4)), 15)                    Q0.15 (Q4.15 input)
   s = MINSTD_Q + rnd_shift(SPAN_Q * sigmoid(sat16(sat16(rshift(acc_std, wf)) + 2.0)), 15)   Q0.15
-  eps = gauss_icdf(g32)                                                Q3.12
+  eps = gauss_icdf(g32), or quantize(eps floats) in verification     Q3.12
   a = sat16(rnd_shift((m << 12) + s * eps, 16))                        Q4.11
   """
   pre_m = sat(rshift(acc_mean, wf_mean + X_FRAC - MEAN_FRAC), 20)
   m = sfu.tanh_fine_fx(pre_m, MEAN_FRAC)
   sp = sat(quant_fx(acc_std, wf_std) + STD_OFFSET_Q, 16)
   s = MINSTD_Q + rnd_shift(SPAN_Q * gf.sigmoid_fx(sp), 15)
-  eps = sfu.gauss_icdf_fx(g32)
+  eps = sfu.gauss_icdf_fx(g32) if eps is None else quantize(eps, EPS_FRAC, 16)
   a = sat(rnd_shift((m << 12) + s * eps, 16), 16)
   return a, dict(mean=m, std=s, eps=eps)
 
@@ -300,7 +332,7 @@ def step_fx(qp, dims, state, obs_q, is_first, noise_words, stats=None, force_z=N
   """One acting step in fixed point.
 
   qp: quantize_params(...); state: dict(h Q0.15 [D], z [S] (-1 = none), a Q4.11 [A] clipped);
-  obs_q: int32 Q15.16 [obs]; noise_words: dict(u16 [S], g32 [A]).
+  obs_q: int32 Q15.16 [obs]; noise_words: dict(u16 [S] or gumbel [S, C], g32 [A] or eps [A]).
   force_z [S] (optional, verification only): feed these classes to the actor and the next state
   instead of the sample (internals keep the sample as z_sampled).
   Returns (new_state, action Q4.11 [A], internals dict of integer arrays).
@@ -340,8 +372,12 @@ def step_fx(qp, dims, state, obs_q, is_first, noise_words, stats=None, force_z=N
   it['o'] = o
   name = 'dyn/obslogit'
   logits = mac_dense(o, qp[name], stats, name).reshape(S, C)
-  z, probs, cat = categorical_fx(logits, qp[name].wf, noise_words['u16'])
-  it.update(logits=logits, z_sampled=z, probs=probs, logit_dq=cat['dq'])
+  if 'gumbel' in noise_words:
+    z, probs, cat = categorical_gumbel_fx(logits, qp[name].wf, noise_words['gumbel'])
+  else:
+    z, probs, cat = categorical_fx(logits, qp[name].wf, noise_words['u16'])
+  it.update(logits=logits, logit_frac=X_FRAC + qp[name].wf, z_sampled=z, probs=probs,
+            logit_dq=cat['dq'])
   if force_z is not None:
     z = np.asarray(force_z, np.int64)
   it['z'] = z
@@ -354,7 +390,8 @@ def step_fx(qp, dims, state, obs_q, is_first, noise_words, stats=None, force_z=N
   nm, ns = 'pol/head/action/mean', 'pol/head/action/stddev'
   acc_m = mac_dense(x, qp[nm], stats, nm)
   acc_s = mac_dense(x, qp[ns], stats, ns)
-  act, ai = action_fx(acc_m, acc_s, qp[nm].wf, qp[ns].wf, noise_words['g32'])
+  act, ai = action_fx(acc_m, acc_s, qp[nm].wf, qp[ns].wf, noise_words.get('g32'),
+                      noise_words.get('eps'))
   it.update(mean=ai['mean'], std=ai['std'], eps=ai['eps'], action=act)
   new_state = dict(h=h, z=z, a=np.clip(act, -ONE_X, ONE_X))
   return new_state, act, it
@@ -365,7 +402,8 @@ def dequantize_internals(it):
   f = lambda v, frac: np.asarray(v, np.float64) / (1 << frac)
   out = dict(deter=f(it['h'], H_FRAC), probs=np.asarray(it['probs'], np.float64), z=it['z'],
              z_sampled=it['z_sampled'],
-             mean=f(it['mean'], 15), std=f(it['std'], 15), action=f(it['action'], X_FRAC))
+             mean=f(it['mean'], 15), std=f(it['std'], 15), action=f(it['action'], X_FRAC),
+             logits=f(it['logits'], it['logit_frac']))
   for k in ('tokens', 'x0', 'x1', 'x2', 'xg', 'o', 'p0', 'p1', 'p2', 'obs_symlog'):
     out[k] = f(it[k], X_FRAC)
   return out

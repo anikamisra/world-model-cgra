@@ -1,6 +1,7 @@
 # 01. DreamerV3 vs TD-MPC2: kernel and rollout workload (walker-walk)
 
-Status: Step 1 of `multiwm/`. Both models are trained and verified on the same task, DMC walker-walk with
+Status: Step 1 of `multiwm/`. Correction (Nov 18): DreamerV3's dmc config uses action repeat 1, so it acts 40 times
+per second in real time (1,000 actions per episode); TD-MPC2 repeats each action twice (20 per second). Both models are trained and verified on the same task, DMC walker-walk with
 proprioceptive input. All numbers below come from the weight bundles and are machine-checked:
 `multiwm/results/workload_compare.{md,json}` (script `multiwm/eval/workload_compare.py`).
 
@@ -35,7 +36,8 @@ The TD-MPC2 bundle (`report.json`) passes every check, and the MAC count was rec
 | batch of every Linear call | 1 | 512 (24 for the policy trajectories) |
 | serial Linear stages per action | 9 | 107 |
 | average MACs per serial stage | 42 k | 217 M |
-| GMAC/s for real time (20 actions/s) | 0.0075 | 464 |
+| actions per second in real time (25 ms control step) | 40 (dmc repeat 1) | 20 (action repeat 2) |
+| GMAC/s for real time | 0.015 | 464 |
 | state kept between actions | 646 values (h 512, z 32x4, a 6) | 18 values (planner mean, 3x6) |
 
 "Serial Linear stages" = Linear layers on the longest dependency chain of one action:
@@ -84,7 +86,7 @@ number of output lanes, not with the MAC count.
 
 Data movement (16-bit weights):
 - **DreamerV3 acting:** all weights (0.76 MB) fit on chip. If they were streamed instead, that would be 0.76 MB per
-  action, or 15 MB/s in real time. State is 646 values, negligible.
+  action, or 30 MB/s in real time (40 actions/s). State is 646 values, negligible.
 - **TD-MPC2 planning:** full residency needs 9.9 MB: dynamics + reward + pi 3.8 MB, Q ensemble 5.8 MB, encoder 0.3 MB.
   Streaming each network once per batched call costs 97.5 MB per action (1.95 GB/s in real time). That is
   still only about 0.004 bytes per MAC, because each weight is used by 512 samples. The per-iteration batch state is

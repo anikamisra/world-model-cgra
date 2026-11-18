@@ -1,6 +1,6 @@
 # DreamerV3 vs TD-MPC2 on walker-walk: workload from the weight bundles
 
-Machine-written by `multiwm/eval/workload_compare.py` from the two bundles (DreamerV3: our run, agent.pkl db3be8eb…, env step 1100000; TD-MPC2: official walker-walk-1.pt 6b22a70c…, model_size 5). MAC = multiply-accumulate in a Linear layer. Weights counted at 16 bit. Real time = 20 actions/s for both (DMC walker, action repeat 2).
+Machine-written by `multiwm/eval/workload_compare.py` from the two bundles (DreamerV3: our run, agent.pkl db3be8eb…, env step 1100000; TD-MPC2: official walker-walk-1.pt 6b22a70c…, model_size 5). MAC = multiply-accumulate in a Linear layer. Weights counted at 16 bit. Real time on DMC walker (25 ms control step): DreamerV3 acts every control step (repeat 1, 40 actions/s), TD-MPC2 every second one (repeat 2, 20 actions/s).
 
 ## Per action
 
@@ -13,7 +13,8 @@ Machine-written by `multiwm/eval/workload_compare.py` from the two bundles (Drea
 | batch of each Linear call | 1 | 512 |
 | serial Linear stages per action | 9 | 107 |
 | average MACs per serial stage | 4.17e+04 | 2.17e+08 |
-| GMAC/s needed for real time | 0.00751 | 464 |
+| actions per second in real time | 40 | 20 |
+| GMAC/s needed for real time | 0.015 | 464 |
 | state kept between actions (values) | 646 | 18 |
 
 TD-MPC2 does 61,832x the MACs of DreamerV3 per action.

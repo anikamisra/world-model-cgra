@@ -166,7 +166,8 @@
    "serial_linear_stages": 9,
    "avg_macs_per_serial_stage": 41713.77777777778,
    "batch_per_linear": 1,
-   "gmac_per_s_realtime": 0.00750848,
+   "actions_per_s": 40,
+   "gmac_per_s_realtime": 0.01501696,
    "state_between_actions_values": 646
   },
   "TD-MPC2": {
@@ -177,6 +178,7 @@
    "serial_linear_stages": 107,
    "avg_macs_per_serial_stage": 216944429.45794392,
    "batch_per_linear": 512,
+   "actions_per_s": 20,
    "gmac_per_s_realtime": 464.26107904,
    "state_between_actions_values": 18
   },

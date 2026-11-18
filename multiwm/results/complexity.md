@@ -1,6 +1,6 @@
 # Computational complexity of the multiwm workloads
 
-Machine-written by `multiwm/eval/complexity.py`. Closed-form counts in the model dimensions, checked against the bundle counts for DreamerV3 size1m and TD-MPC2 5M. MAC = multiply-accumulate in a Linear layer; weights at 16 bit. Real time = 20 actions/s.
+Machine-written by `multiwm/eval/complexity.py`. Closed-form counts in the model dimensions, checked against the bundle counts for DreamerV3 size1m and TD-MPC2 5M. MAC = multiply-accumulate in a Linear layer; weights at 16 bit. Real time: DreamerV3 40 actions/s (dmc repeat 1), TD-MPC2 20 actions/s (repeat 2).
 
 ## The three workloads (configurations we run)
 

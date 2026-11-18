@@ -24,7 +24,9 @@ if str(REPO) not in sys.path:
 from fullstep.golden import model as DM  # noqa: E402
 from fullstep.golden import params_io  # noqa: E402
 
-ACTIONS_PER_S = 20      # real time on DMC walker: 25 ms control step x action repeat 2 (both agents)
+# Real time on DMC walker (25 ms control step): DreamerV3 dmc uses repeat 1 (1,000 actions per episode),
+# TD-MPC2's DMC wrapper repeats each action twice (500 actions per episode).
+ACTIONS_PER_S = {'DreamerV3': 40, 'TD-MPC2': 20}
 W_BYTES = 2             # 16-bit weights
 OUT = REPO / 'multiwm' / 'results' / 'workload_compare'
 
@@ -117,7 +119,8 @@ def compare(dv, td):
         serial_linear_stages=m['serial_linear_stages'],
         avg_macs_per_serial_stage=macs / m['serial_linear_stages'],
         batch_per_linear=m['batch_per_linear'],
-        gmac_per_s_realtime=macs * ACTIONS_PER_S / 1e9,
+        actions_per_s=ACTIONS_PER_S[name],
+        gmac_per_s_realtime=macs * ACTIONS_PER_S[name] / 1e9,
         state_between_actions_values=int(sum(m['state_between_actions'].values())),
     )
   out['ratio_macs'] = td['acting_macs'] / dv['acting_macs']
@@ -134,8 +137,9 @@ def report(dv, td, cmp):
        'Machine-written by `multiwm/eval/workload_compare.py` from the two bundles (DreamerV3: our run, '
        f'agent.pkl {dv["meta"].get("checkpoint_sha256", "?")[:8]}…, env step {dv["meta"].get("checkpoint_step", "?")}; '
        f'TD-MPC2: official walker-walk-1.pt {td["meta"].get("checkpoint_sha256", "?")[:8]}…, model_size 5). '
-       'MAC = multiply-accumulate in a Linear layer. Weights counted at 16 bit. Real time = '
-       f'{ACTIONS_PER_S} actions/s for both (DMC walker, action repeat 2).', '',
+       'MAC = multiply-accumulate in a Linear layer. Weights counted at 16 bit. Real time on DMC walker (25 ms '
+       'control step): DreamerV3 acts every control step (repeat 1, 40 actions/s), TD-MPC2 every second one '
+       '(repeat 2, 20 actions/s).', '',
        '## Per action', '', '| | DreamerV3 (acting step) | TD-MPC2 (MPPI planning) |', '| --- | --- | --- |']
   d, t = cmp['DreamerV3'], cmp['TD-MPC2']
   rows = [('MACs per action', d['macs_per_action'], t['macs_per_action']),
@@ -145,6 +149,7 @@ def report(dv, td, cmp):
           ('batch of each Linear call', d['batch_per_linear'], t['batch_per_linear']),
           ('serial Linear stages per action', d['serial_linear_stages'], t['serial_linear_stages']),
           ('average MACs per serial stage', d['avg_macs_per_serial_stage'], t['avg_macs_per_serial_stage']),
+          ('actions per second in real time', d['actions_per_s'], t['actions_per_s']),
           ('GMAC/s needed for real time', d['gmac_per_s_realtime'], t['gmac_per_s_realtime']),
           ('state kept between actions (values)', d['state_between_actions_values'],
            t['state_between_actions_values'])]

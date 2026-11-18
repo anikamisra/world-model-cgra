@@ -1,0 +1,186 @@
+{
+ "dreamerv3": {
+  "meta": {
+   "checkpoint_sha256": "db3be8eb786204d0b7f754669465ecc353547912e518f2b85f14ea2eb9b98abf",
+   "checkpoint_step": "1100000",
+   "dreamerv3_commit": "e01491fad6434b2245a3b8ca201dd7faedcc458c",
+   "preset": "size1m",
+   "task": "dmc_walker_walk"
+  },
+  "macs_per_layer": {
+   "enc/mlp0": 1536,
+   "enc/mlp1": 4096,
+   "enc/mlp2": 4096,
+   "dyn/dynin0": 32768,
+   "dyn/dynin1": 8192,
+   "dyn/dynin2": 384,
+   "dyn/dynhid0": 131072,
+   "dyn/dyngru": 98304,
+   "dyn/obs0": 36864,
+   "dyn/obslogit": 8192,
+   "pol/mlp/linear0": 40960,
+   "pol/mlp/linear1": 4096,
+   "pol/mlp/linear2": 4096,
+   "pol/head/action/mean": 384,
+   "pol/head/action/stddev": 384
+  },
+  "prior_macs_per_layer": {
+   "dyn/prior0": 32768,
+   "dyn/prior1": 4096,
+   "dyn/priorlogit": 8192
+  },
+  "stages": {
+   "S1 encoder": 9728,
+   "S2-S3 core (dynin, dynhid0, dyngru)": 270720,
+   "S4 posterior": 45056,
+   "S5 actor": 49920
+  },
+  "acting_macs": 375424,
+  "imagination_step_macs": 365696,
+  "params_acting": 379404,
+  "params_prior": 45440,
+  "nonlinear": {
+   "RMSNorm rows": 11,
+   "RMSNorm elements": 1152,
+   "SiLU elements": 1152,
+   "GRU sigmoid (r, u)": 1024,
+   "GRU tanh (c)": 512,
+   "unimix softmax exp": 128,
+   "categorical samples": 32,
+   "symlog (log1p)": 24,
+   "action tanh + sigmoid": 12,
+   "Gaussian draws": 6
+  },
+  "serial_linear_stages": 9,
+  "state_between_actions": {
+   "h": 512,
+   "z (one-hot)": 128,
+   "a_prev": 6
+  },
+  "batch_per_linear": 1
+ },
+ "tdmpc2": {
+  "meta": {
+   "checkpoint_sha256": "6b22a70c41e1cf49a8875457afb8b1f643fcba0c6a1f9c3b2e289790e7d8a64b",
+   "tdmpc2_commit": "332f19e4aba4bffe2dc736f45ea7f7bdc585903a",
+   "task": "walker-walk",
+   "model_size": "5"
+  },
+  "macs_per_sample": {
+   "encoder": 137216,
+   "dynamics": 789504,
+   "reward": 579072,
+   "pi": 530432,
+   "q_ensemble (5 heads)": 2895360
+  },
+  "sample_calls": {
+   "encoder": 1,
+   "pi": 3144,
+   "dynamics": 9264,
+   "reward": 9216,
+   "q_ensemble (5 heads)": 3072
+  },
+  "macs_by_component": {
+   "encoder": 137216,
+   "pi": 1667678208,
+   "dynamics": 7313965056,
+   "reward": 5336727552,
+   "q_ensemble (5 heads)": 8894545920
+  },
+  "acting_macs": 23213053952,
+  "macs_per_iteration": 3856138240,
+  "params_acting": 4960618,
+  "planner": {
+   "horizon": 3,
+   "samples": 512,
+   "policy_trajectories": 24,
+   "iterations": 6,
+   "elites": 64
+  },
+  "nonlinear": {
+   "layernorm_rows": 83234,
+   "layernorm_elements": 42615552,
+   "mish_elements": 37871872,
+   "simnorm_elements": 4743680,
+   "simnorm_groups": 592960,
+   "two_hot_decodes": 15360,
+   "two_hot_softmax_elements": 1551360,
+   "two_hot_dot_macs": 1551360,
+   "pi_head_samples": 3144,
+   "candidate_sampling_fma": 52704,
+   "candidate_clamp": 52704,
+   "return_accumulation_ops": 36864,
+   "topk": "6 x top-64 of 512",
+   "mppi_update_macs": 13824,
+   "score_exp": 384,
+   "std_sqrt": 108,
+   "final_selection": "log(64), -log(Exp) noise (64), softmax(64), argmax, gather 3x6"
+  },
+  "transcendentals": {
+   "exp": 44201584,
+   "log1p": 37871872,
+   "tanh": 37909600,
+   "rsqrt": 83234,
+   "sqrt": 108,
+   "log": 128
+  },
+  "serial_linear_stages": 107,
+  "state_between_actions": {
+   "prev_mean (H x A)": 18
+  },
+  "state_per_iteration": {
+   "z (N x 512)": 262144,
+   "actions (H x N x A)": 9216,
+   "G, value": 1024,
+   "elites, scores": 192,
+   "mean, std": 36
+  },
+  "batch_per_linear": 512,
+  "savings": [
+   {
+    "id": "q_two_heads",
+    "macs_saved": 5336727552,
+    "text": "Q evaluates all 5 heads but uses the 2 picked by randperm(5)[:2]. The indices do not depend on the Q outputs, so drawing them first and evaluating only 2 heads gives identical values.",
+    "share_of_total": 0.22990200096184224
+   },
+   {
+    "id": "depth0_shared_z",
+    "macs_saved": 1625696256,
+    "text": "At rollout depth 0 every sample starts from the same z0, so the z-part of the first layer of reward() and next() (W[:, :L] @ z0) is the same for all N samples; likewise the 24 policy trajectories start from 24 copies of z0 (first pi() call and the z-part of the first next()).",
+    "share_of_total": 0.07003370859179572
+   },
+   {
+    "id": "policy_traj_cache",
+    "macs_saved": 492687360,
+    "text": "The first 24 samples (policy trajectories) have the same z0 and actions in every iteration, so their reward()/next() rollout is recomputed 5 times; only the terminal pi() noise and the Q head choice change between iterations.",
+    "share_of_total": 0.02122458169522976
+   }
+  ]
+ },
+ "compare": {
+  "DreamerV3": {
+   "macs_per_action": 375424,
+   "params": 379404,
+   "weight_bytes": 758808,
+   "macs_per_weight_per_action": 0.9895098628375031,
+   "serial_linear_stages": 9,
+   "avg_macs_per_serial_stage": 41713.77777777778,
+   "batch_per_linear": 1,
+   "gmac_per_s_realtime": 0.00750848,
+   "state_between_actions_values": 646
+  },
+  "TD-MPC2": {
+   "macs_per_action": 23213053952,
+   "params": 4960618,
+   "weight_bytes": 9921236,
+   "macs_per_weight_per_action": 4679.468153363149,
+   "serial_linear_stages": 107,
+   "avg_macs_per_serial_stage": 216944429.45794392,
+   "batch_per_linear": 512,
+   "gmac_per_s_realtime": 464.26107904,
+   "state_between_actions_values": 18
+  },
+  "ratio_macs": 61831.566314353906,
+  "dreamer_imagination_step_macs": 365696
+ }
+}

@@ -1,0 +1,335 @@
+{
+ "dreamerv3": {
+  "size1m": {
+   "dims": {
+    "deter": 512,
+    "hidden": 64,
+    "stoch": 32,
+    "classes": 4,
+    "units": 64,
+    "blocks": 8
+   },
+   "macs_per_call": {
+    "encoder": 9728,
+    "core": 270720,
+    "posterior": 45056,
+    "prior": 45056,
+    "actor": 49920,
+    "reward": 57280,
+    "continue": 41024,
+    "critic": 65472
+   },
+   "params": {
+    "encoder": 10112,
+    "core": 273664,
+    "posterior": 45312,
+    "prior": 45440,
+    "actor": 50316,
+    "reward": 57663,
+    "continue": 41153,
+    "critic": 66111
+   },
+   "acting": {
+    "macs": 375424,
+    "params": 379404,
+    "batch": 1,
+    "serial_linear": 9
+   },
+   "imagination": {
+    "macs": 5668208640,
+    "macs_with_heads": 8351514624,
+    "trajectories": 1024,
+    "steps": 15,
+    "macs_per_transition": 365696,
+    "params": 369420,
+    "params_with_heads": 534347,
+    "serial_linear": 154
+   },
+   "state_per_trajectory": 646
+  },
+  "size12m": {
+   "dims": {
+    "deter": 2048,
+    "hidden": 256,
+    "stoch": 32,
+    "classes": 16,
+    "units": 256,
+    "blocks": 8
+   },
+   "macs_per_call": {
+    "encoder": 137216,
+    "core": 4326912,
+    "posterior": 720896,
+    "prior": 720896,
+    "actor": 789504,
+    "reward": 720640,
+    "continue": 655616,
+    "critic": 851712
+   },
+   "params": {
+    "encoder": 138752,
+    "core": 4338688,
+    "posterior": 721920,
+    "prior": 722432,
+    "actor": 791052,
+    "reward": 721407,
+    "continue": 656129,
+    "critic": 853503
+   },
+   "acting": {
+    "macs": 5974528,
+    "params": 5990412,
+    "batch": 1,
+    "serial_linear": 9
+   },
+   "imagination": {
+    "macs": 90469564416,
+    "macs_with_heads": 126972592128,
+    "trajectories": 1024,
+    "steps": 15,
+    "macs_per_transition": 5837312,
+    "params": 5852172,
+    "params_with_heads": 8083211,
+    "serial_linear": 154
+   },
+   "state_per_trajectory": 2566
+  },
+  "size25m": {
+   "dims": {
+    "deter": 3072,
+    "hidden": 384,
+    "stoch": 32,
+    "classes": 24,
+    "units": 384,
+    "blocks": 8
+   },
+   "macs_per_call": {
+    "encoder": 304128,
+    "core": 9734400,
+    "posterior": 1622016,
+    "prior": 1622016,
+    "actor": 1774080,
+    "reward": 1572480,
+    "continue": 1474944,
+    "critic": 1867392
+   },
+   "params": {
+    "encoder": 306432,
+    "core": 9752064,
+    "posterior": 1623552,
+    "prior": 1624320,
+    "actor": 1776396,
+    "reward": 1573503,
+    "continue": 1475713,
+    "critic": 1869951
+   },
+   "acting": {
+    "macs": 13434624,
+    "params": 13458444,
+    "batch": 1,
+    "serial_linear": 9
+   },
+   "imagination": {
+    "macs": 203501076480,
+    "macs_with_heads": 284025421824,
+    "trajectories": 1024,
+    "steps": 15,
+    "macs_per_transition": 13130496,
+    "params": 13152780,
+    "params_with_heads": 18071947,
+    "serial_linear": 154
+   },
+   "state_per_trajectory": 3846
+  },
+  "size50m": {
+   "dims": {
+    "deter": 4096,
+    "hidden": 512,
+    "stoch": 32,
+    "classes": 32,
+    "units": 512,
+    "blocks": 8
+   },
+   "macs_per_call": {
+    "encoder": 536576,
+    "core": 17304576,
+    "posterior": 2883584,
+    "prior": 2883584,
+    "actor": 3151872,
+    "reward": 2752000,
+    "continue": 2621952,
+    "critic": 3276288
+   },
+   "params": {
+    "encoder": 539648,
+    "core": 17328128,
+    "posterior": 2885632,
+    "prior": 2886656,
+    "actor": 3154956,
+    "reward": 2753279,
+    "continue": 2622977,
+    "critic": 3279615
+   },
+   "acting": {
+    "macs": 23876608,
+    "params": 23908364,
+    "batch": 1,
+    "serial_linear": 9
+   },
+   "imagination": {
+    "macs": 361730408448,
+    "macs_with_heads": 503455940608,
+    "trajectories": 1024,
+    "steps": 15,
+    "macs_per_transition": 23340032,
+    "params": 23369740,
+    "params_with_heads": 32025611,
+    "serial_linear": 154
+   },
+   "state_per_trajectory": 5126
+  }
+ },
+ "tdmpc2": {
+  "1": {
+   "dims": {
+    "enc": 256,
+    "mlp": 384,
+    "latent": 128,
+    "q": 2
+   },
+   "macs_per_call": {
+    "encoder": 38912,
+    "dynamics": 248064,
+    "reward": 237696,
+    "pi": 201216,
+    "q_head": 237696,
+    "q_ensemble": 475392
+   },
+   "params": {
+    "encoder": 40064,
+    "dynamics": 250752,
+    "reward": 240101,
+    "pi": 203532,
+    "q_head": 240101,
+    "q_ensemble": 480202
+   },
+   "calls": {
+    "encoder": 1,
+    "pi": 3144,
+    "dynamics": 9264,
+    "reward": 9216,
+    "q_ensemble": 3072
+   },
+   "macs_by_component": {
+    "encoder": 38912,
+    "pi": 632623104,
+    "dynamics": 2298064896,
+    "reward": 2190606336,
+    "q_ensemble": 1460404224
+   },
+   "planning": {
+    "macs": 6581737472,
+    "params": 1214651,
+    "batch": 512,
+    "macs_per_transition": 485760,
+    "serial_linear": 107,
+    "macs_2_q_heads": 6581737472
+   },
+   "state_per_trajectory": 147
+  },
+  "5": {
+   "dims": {
+    "enc": 256,
+    "mlp": 512,
+    "latent": 512,
+    "q": 5
+   },
+   "macs_per_call": {
+    "encoder": 137216,
+    "dynamics": 789504,
+    "reward": 579072,
+    "pi": 530432,
+    "q_head": 579072,
+    "q_ensemble": 2895360
+   },
+   "params": {
+    "encoder": 139520,
+    "dynamics": 794112,
+    "reward": 582245,
+    "pi": 533516,
+    "q_head": 582245,
+    "q_ensemble": 2911225
+   },
+   "calls": {
+    "encoder": 1,
+    "pi": 3144,
+    "dynamics": 9264,
+    "reward": 9216,
+    "q_ensemble": 3072
+   },
+   "macs_by_component": {
+    "encoder": 137216,
+    "pi": 1667678208,
+    "dynamics": 7313965056,
+    "reward": 5336727552,
+    "q_ensemble": 8894545920
+   },
+   "planning": {
+    "macs": 23213053952,
+    "params": 4960618,
+    "batch": 512,
+    "macs_per_transition": 1368576,
+    "serial_linear": 107,
+    "macs_2_q_heads": 17876326400
+   },
+   "state_per_trajectory": 531
+  },
+  "19": {
+   "dims": {
+    "enc": 1024,
+    "mlp": 1024,
+    "latent": 768,
+    "q": 5
+   },
+   "macs_per_call": {
+    "encoder": 811008,
+    "dynamics": 2627584,
+    "reward": 1944576,
+    "pi": 1847296,
+    "q_head": 1944576,
+    "q_ensemble": 9722880
+   },
+   "params": {
+    "encoder": 816384,
+    "dynamics": 2636032,
+    "reward": 1950821,
+    "pi": 1853452,
+    "q_head": 1950821,
+    "q_ensemble": 9754105
+   },
+   "calls": {
+    "encoder": 1,
+    "pi": 3144,
+    "dynamics": 9264,
+    "reward": 9216,
+    "q_ensemble": 3072
+   },
+   "macs_by_component": {
+    "encoder": 811008,
+    "pi": 5807898624,
+    "dynamics": 24341938176,
+    "reward": 17921212416,
+    "q_ensemble": 29868687360
+   },
+   "planning": {
+    "macs": 77940547584,
+    "params": 17010794,
+    "batch": 512,
+    "macs_per_transition": 4572160,
+    "serial_linear": 107,
+    "macs_2_q_heads": 60019335168
+   },
+   "state_per_trajectory": 787
+  }
+ }
+}

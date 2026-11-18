@@ -35,9 +35,9 @@ by import, not copied:
 ```
 multiwm/
   README.md
-  docs/        analysis and design notes (01_tdmpc2_workload.md, 02_comparison.md, ...)
+  docs/        analysis and design notes (01_workload_comparison.md, ...)
   models/      per-model golden models (dreamerv3: thin adapter over fullstep.golden; tdmpc2: new)
-  eval/        workload extraction, model comparison, trace checks
+  eval/        workload comparison (workload_compare.py), trace checks
   results/     machine-written results
   rtl/, tb/    CGRA extensions and their testbenches (later)
   artifacts/   bundles from Great Lakes (git-ignored; see below)

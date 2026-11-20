@@ -8,6 +8,7 @@ driven by data from a trained DreamerV3 agent.
 
 **Start here:**
 - [`docs/slides.html`](docs/slides.html): the slide deck. Open it in a browser and use the arrow keys.
+- [`docs/checkin_slides.html`](docs/checkin_slides.html): a 9-slide version for a 10-minute check-in (DreamerV3, the RSSM step, why the GRU, kernels, arrays, results, next steps).
 - [`docs/WRITEUP_CONCISE.md`](docs/WRITEUP_CONCISE.md): each step in a few paragraphs, with its results.
 - [`docs/WRITEUP.md`](docs/WRITEUP.md): the full write-up, covering every design decision, deviation from the spec, rerun command, known limitations and troubleshooting.
 - [`docs/RSSM_team_plan.md`](docs/RSSM_team_plan.md): the spec the work follows. Its §10 records every approved change.
@@ -75,7 +76,7 @@ world-model-cgra/
 ├── eval/                   Step 5. analytical_model.py (Step 3), cycles.py, synth.py (Yosys + Nangate45), plots.py
 ├── results/step0 … step6/  every reported number, machine-written (never edit by hand)
 ├── scripts/                environment (env.sh, cluster_env.sh), container runner (hw.sh), setup_*.sh,
-│                           reproduce.sh, check_writeup.py, make_slides.py, make_writeup_concise.py
+│                           reproduce.sh, check_writeup.py, make_slides.py, make_checkin_slides.py, make_writeup_concise.py
 ├── docker/                 the wmcgra-hw hardware-toolchain image (Dockerfile, pinned Python packages)
 ├── third_party/dreamerv3/  DreamerV3, a git submodule pinned to e01491f (never edited)
 └── docs/                   spec, write-ups, slides, HANDOFF.md (development notes; machine-specific parts won't apply to you)
@@ -164,7 +165,7 @@ All are optional. `scripts/env.sh` sets the defaults, and every script and make 
 | `make verify-step6` | summaries check, `reproduce-fast` in a fresh clone, write-up number check | about 25 min |
 | `make reproduce-full` | retrain DreamerV3 and regenerate every result (asks first; `scripts/reproduce.sh --full --dry-run` prints the plan) | hours (GPU) |
 | `make test` | golden-model unit tests only | seconds |
-| `make slides`, `make writeup-concise`, `make summaries-check` | regenerate or check `docs/slides.html` and `docs/WRITEUP_CONCISE.md` from `results/` | seconds |
+| `make slides`, `make writeup-concise`, `make summaries-check` | regenerate or check the two decks and `docs/WRITEUP_CONCISE.md` from `results/` | seconds |
 
 The times come from `results/stepN/runtime.json` and `results/step6/reproduce_fast.md`. Every
 target ends with `… PASS`, or stops at the first failure.
@@ -193,7 +194,7 @@ target ends with `… PASS`, or stops at the first failure.
   | `rtl/generated/` | the mappings | `rtl/gen_rtl.py` |
   | `cgra/ops/wmcgra_ops.inc` | the custom ops | `cgra/ops/gen_ops.py` |
   | `cgra/sched/gru_supported_ops.dot` | CGRA-ME's HyCUBE model | `cgra/ops/gen_sched.py` |
-  | `docs/slides.html`, `docs/WRITEUP_CONCISE.md` | `results/` | `make slides writeup-concise` |
+  | `docs/slides.html`, `docs/checkin_slides.html`, `docs/WRITEUP_CONCISE.md` | `results/` | `make slides writeup-concise` |
 
   Each generator has a `--check` mode, which the verify targets use.
 - **Before merging:** run the verify targets of every step you touched and of the steps downstream of it, then `make verify-step6`. Check targets compare regenerated outputs with the committed ones, so a change that alters a result must commit the regenerated files too.

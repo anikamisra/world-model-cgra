@@ -146,12 +146,14 @@ _verify-step6:
 	@echo "verify-step6: PASS"
 
 # ---- Team summaries, generated from results/ (every number is read from its results/ file) ----
-slides:            # docs/slides.html: the slide deck (open in a browser)
+slides:            # docs/slides.html (team deck) and docs/checkin_slides.html (10-minute check-in)
 	$(PY) scripts/make_slides.py
+	$(PY) scripts/make_checkin_slides.py
 writeup-concise:   # docs/WRITEUP_CONCISE.md: each step and its results, briefly
 	$(PY) scripts/make_writeup_concise.py
-summaries-check:   # both are what the committed results produce
+summaries-check:   # the decks and the concise write-up are what the committed results produce
 	$(PY) scripts/make_slides.py --check
+	$(PY) scripts/make_checkin_slides.py --check
 	$(PY) scripts/make_writeup_concise.py --check
 
 # Setup check, then verify-step0 ... verify-step5 (committed inputs; no training, no network).

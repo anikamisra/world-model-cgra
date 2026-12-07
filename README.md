@@ -22,12 +22,14 @@ this comes from `results/step5/summary.md` and `results/step5/cycles.md`.
 
 ## Repository layout
 
-The work was done in seven steps (0–6, `docs/RSSM_team_plan.md` §6). Most directories belong to one
-step, and every reported number is written to `results/stepN/` by a committed script.
+The work was done in seven steps (0–6, `docs/RSSM_team_plan.md` §6), plus Step 7, a theoretical
+exploration that maps a second kernel (`dynhid0`, the layer before the GRU) onto the same arrays.
+Most directories belong to one step, and every reported number is written to `results/stepN/` by a
+committed script.
 
 ```
 world-model-cgra/
-├── Makefile                setup, verify-step0 … verify-step6, reproduce-fast/-full, slides (see below)
+├── Makefile                setup, verify-step0 … verify-step7, reproduce-fast/-full, slides (see below)
 ├── README.md
 ├── params/                 Step 1. The single source of truth for the kernel
 │   ├── gru_params.yaml       block size B, fixed-point formats, shifts, CGRA memory map
@@ -74,7 +76,9 @@ world-model-cgra/
 │   ├── cgra_kernel/          Step 3: one mapped kernel on CGRA-ME's RTL
 │   └── gru_block/            Steps 4–5: smoke test, host-protocol test, full regression
 ├── eval/                   Step 5. analytical_model.py (Step 3), cycles.py, synth.py (Yosys + Nangate45), plots.py
-├── results/step0 … step6/  every reported number, machine-written (never edit by hand)
+├── explore/dynhid0/        Step 7. dynhid0 on the same arrays: C kernels, mapping sweep (explore.py), per-kernel
+│                           RTL tests, composed block step (compose.py); no golden model (see its README)
+├── results/step0 … step7/  every reported number, machine-written (never edit by hand)
 ├── scripts/                environment (env.sh, cluster_env.sh), container runner (hw.sh), setup_*.sh,
 │                           reproduce.sh, check_writeup.py, make_slides.py, make_checkin_slides.py, make_writeup_concise.py
 ├── docker/                 the wmcgra-hw hardware-toolchain image (Dockerfile, pinned Python packages)
@@ -161,8 +165,9 @@ All are optional. `scripts/env.sh` sets the defaults, and every script and make 
 | `make verify-step3` | native C check, custom-op check, every mapping regenerated, simulated and compared; analytical model and placement reproduce | about 10 min |
 | `make verify-step4` | RTL regenerated and compared, lint, shared-array check, smoke and host-protocol tests | about 12 min (re-maps; 3 min inside `reproduce-fast`) |
 | `make verify-step5` | regression of every vector file (block 0) on every array; cycle counts and synthesis reproduce exactly; plots | about 5 min |
-| `make reproduce-fast` | setup check, then `verify-step0` … `verify-step5` in order, from committed inputs (no training, no network) | about 25 min |
-| `make verify-step6` | summaries check, `reproduce-fast` in a fresh clone, write-up number check | about 25 min |
+| `make verify-step7` | Step 7: every mapped `dynhid0` kernel re-mapped and re-simulated, compared with the committed rows; composition reproduces | about 3 min |
+| `make reproduce-fast` | setup check, then `verify-step0` … `verify-step5` and `verify-step7` in order, from committed inputs (no training, no network) | about 30 min |
+| `make verify-step6` | summaries check, `reproduce-fast` in a fresh clone, write-up number check | about 30 min |
 | `make reproduce-full` | retrain DreamerV3 and regenerate every result (asks first; `scripts/reproduce.sh --full --dry-run` prints the plan) | hours (GPU) |
 | `make test` | golden-model unit tests only | seconds |
 | `make slides`, `make writeup-concise`, `make summaries-check` | regenerate or check the two decks and `docs/WRITEUP_CONCISE.md` from `results/` | seconds |
@@ -178,7 +183,7 @@ target ends with `… PASS`, or stops at the first failure.
   scripts/hw.sh python3 rtl/gen_rtl.py --check                     # is rtl/generated/ current?
   scripts/hw.sh python3 tb/gru_block/run_regression.py --arch gru4 # regression on one array
   ```
-- **Work directories:** mapping jobs go to `$WMCGRA_ARTIFACTS/work/step3/<job>/`, with `mapping.dot`, `map.log`, the generated Verilog and the testbench output. Steps 4–5 use `work/step4/` and `work/step5/`. Look there when something fails.
+- **Work directories:** mapping jobs go to `$WMCGRA_ARTIFACTS/work/step3/<job>/`, with `mapping.dot`, `map.log`, the generated Verilog and the testbench output. Steps 4–5 use `work/step4/` and `work/step5/`, Step 7 `work/step7/`. Look there when something fails.
 
 ---
 
@@ -194,6 +199,7 @@ target ends with `… PASS`, or stops at the first failure.
   | `rtl/generated/` | the mappings | `rtl/gen_rtl.py` |
   | `cgra/ops/wmcgra_ops.inc` | the custom ops | `cgra/ops/gen_ops.py` |
   | `cgra/sched/gru_supported_ops.dot` | CGRA-ME's HyCUBE model | `cgra/ops/gen_sched.py` |
+  | `explore/dynhid0/kernels/wm_mac*.c` | the dense-kernel template | `explore/dynhid0/kernels/gen_mac.py` |
   | `docs/slides.html`, `docs/checkin_slides.html`, `docs/WRITEUP_CONCISE.md` | `results/` | `make slides writeup-concise` |
 
   Each generator has a `--check` mode, which the verify targets use.

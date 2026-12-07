@@ -23,6 +23,7 @@ The spec is `docs/RSSM_team_plan.md` (approved changes in §10). Every result nu
 - **Step 4:** a `gru_block` RTL module per array around CGRA-ME's own array.
 - **Step 5:** regression, cycles, synthesis and comparisons.
 - **Step 6:** this write-up and `make reproduce-fast`.
+- **Step 7:** a theoretical exploration: `dynhid0`, the layer before the GRU, mapped on the same arrays without a golden model.
 
 **Results:**
 - **Workload** (`results/step2/train_curve.md`, `accuracy.md`): the trained agent's mean training-episode return rises from 36.7 to 969.1 (first and last 10 episodes, checkpoint at env step 1,083,520). The fixed-point step is within 0.00102 of float after one step (target 2⁻⁹). Over 15-step closed-loop rollouts the median rollout error is 0.00657 and the worst 0.0236 (targets 2⁻⁶ and 2⁻⁵, spec §10 change 8).
@@ -30,8 +31,9 @@ The spec is `docs/RSSM_team_plan.md` (approved changes in §10). Every result nu
 - **Cycles per block step** (`results/step5/cycles.md`): HyCUBE 4×4 48,235, HyCUBE 8×8 65,791, gru 4×4 19,413. Loading configurations through CGRA-ME's 1-bit scan chain takes 68.2%, 78.2% and 54.0% of those.
 - **Area and time** (`results/step5/summary.md`, `synth.md`): the same-size specialized array takes 2.47× fewer cycles per block step than HyCUBE 4×4 when the host transfers are included (19,541 against 48,363), with 186,895 against 170,912 µm² of Nangate45 cells. Its fused multiply-add lengthens the slowest PE path (3535 against 2311 ps), so area × time is 0.68 of HyCUBE 4×4's, where area × cycles is 0.44.
 - **Reference platforms** (different platform, `results/step5/summary.md`): one array at its clock bound needs at least 69.1 µs per block step (gru 4×4), against 9.57 µs on the server CPU and 37.8 µs on the H100 at batch 1. The CGRA's case would rest on area and energy, and energy is not measured.
+- **A second kernel** (Step 7, `results/step7/dynhid0_step.md`): `dynhid0`, the sequence model's largest layer, maps on all three arrays as built. Its block step, composed from per-kernel RTL runs, takes 24,508, 29,928 and 16,417 cycles (HyCUBE 4×4, HyCUBE 8×8, gru 4×4). The specialized array's lead shrinks to 1.49×, and this is an estimate without a golden model.
 
-**Reproduce:** `make setup` once, then `make reproduce-fast`. This runs a setup check and `verify-step0` … `verify-step5` from committed inputs, with no training and no network (Step 6, `results/step6/reproduce_fast.md`).
+**Reproduce:** `make setup` once, then `make reproduce-fast`. This runs a setup check and `verify-step0` … `verify-step5` and `verify-step7` from committed inputs, with no training and no network (Step 6, `results/step6/reproduce_fast.md`).
 
 ---
 
@@ -756,7 +758,7 @@ Step 6 makes the project checkable in one command and finishes this write-up: th
 ### Files added
 | Path | Purpose |
 | --- | --- |
-| `scripts/reproduce.sh` | `--fast`: setup check, then `make verify-step0` … `verify-step5`; `--full`: retrain and regenerate everything, then `--fast` (asks first; `--dry-run` prints the plan) |
+| `scripts/reproduce.sh` | `--fast`: setup check, then `make verify-step0` … `verify-step5` and `verify-step7` (since Step 7); `--full`: retrain and regenerate everything, then `--fast` (asks first; `--dry-run` prints the plan) |
 | `scripts/reproduce_report.py` | `--fast`'s per-step exit codes and wall times → `results/step6/reproduce_fast.{json,md}` |
 | `scripts/verify_fresh_clone.sh` | `make reproduce-fast` in a fresh clone of the current commit |
 | `scripts/check_writeup.py` | Every result number in this file cites a `results/` file |
@@ -764,7 +766,7 @@ Step 6 makes the project checkable in one command and finishes this write-up: th
 | `results/step2/vector_set.{json,md}`, `results/step1/numerics.md` (new section) | Results that were quoted here but not yet written to `results/`: the vector set's sizes (`workload/manifest.py check`) and the `tanh_fx` monotonicity dips (`golden/numerics.py`) |
 
 ### How it works
-- **`make reproduce-fast`** (`scripts/reproduce.sh --fast`): checks that `make setup` has run (the venv, the DreamerV3 submodule, CGRA-ME's source, the hardware image, CGRA-ME's build and the liberty). It then runs `make verify-step0` … `verify-step5` in order and stops at the first failure. `verify-step4` reuses the mappings `verify-step3` has just regenerated and checked, instead of re-mapping the same kernels (`rtl/gen_rtl.py --check --reuse-work`).
+- **`make reproduce-fast`** (`scripts/reproduce.sh --fast`): checks that `make setup` has run (the venv, the DreamerV3 submodule, CGRA-ME's source, the hardware image, CGRA-ME's build and the liberty). It then runs `make verify-step0` … `verify-step5` in order, and since Step 7 also `verify-step7`, and stops at the first failure. `verify-step4` reuses the mappings `verify-step3` has just regenerated and checked, instead of re-mapping the same kernels (`rtl/gen_rtl.py --check --reuse-work`).
 - **`make reproduce-full`** (`--full`):
   1. retrains DreamerV3 (`workload/train.sh`, 1.1M env steps);
   2. regenerates the parameters, vectors and Step 2 results (`workload/generate_step2.sh`);
@@ -796,25 +798,26 @@ Running `make reproduce-fast` in a fresh clone failed at first in `verify-step0`
 - **Documentation:** the fill transient (above); the inline lint waivers (Step 4); the files `gen_params.py` writes; the training trials' step count (`workload/trial_summary.py`); the toolchain versions the image pins (Known limitations).
 
 ### Results
-**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `393be4e` (after the final audit, the team summaries and the placement check), and every verify target exits 0 in 1487 s:
+**Fresh clone** (`results/step6/reproduce_fast.md`): `make reproduce-fast` passes in a fresh clone of commit `faf59b0` (Step 7, after the final audit, the team summaries and the placement check), and every verify target exits 0 in 1707 s:
 
 | Target | Wall time (s) |
 | --- | --- |
-| `verify-step0` | 395 |
+| `verify-step0` | 409 |
 | `verify-step1` | 5 |
-| `verify-step2` | 9 |
-| `verify-step3` (with the placement check) | 585 |
+| `verify-step2` | 11 |
+| `verify-step3` (with the placement check) | 593 |
 | `verify-step4` (reusing Step 3's mappings; with the host-protocol test) | 184 |
-| `verify-step5` | 309 |
+| `verify-step5` | 310 |
+| `verify-step7` (Step 7's mapped rows and composition) | 195 |
 
-`make verify-step6` takes 1490 s in all (`results/step6/runtime.json`), including the summaries check.
+`make verify-step6` takes 1714 s in all (`results/step6/runtime.json`), including the summaries check.
 
 **Number check** (`scripts/check_writeup.py`, run by `make verify-step6`): every result block cites a `results/` file, every cited file exists, and every bare file name names one file under `results/`.
 
 ### Rerun from a fresh clone
 ```sh
 make setup             # once (see Step 0)
-make reproduce-fast    # the setup check, then verify-step0 ... verify-step5
+make reproduce-fast    # the setup check, then verify-step0 ... verify-step5, verify-step7
 make verify-step6      # the number check, then reproduce-fast in a fresh clone of this commit
 ```
 Expected output ends with `reproduce --fast: PASS`, and for `verify-step6` with `verify-step6: PASS`. Per-step wall times are in `results/step6/reproduce_fast.md`. `scripts/reproduce.sh --full --dry-run` prints the full regeneration plan without running it.
@@ -831,6 +834,95 @@ Expected output ends with `reproduce --fast: PASS`, and for `verify-step6` with 
 - **Shared mappings:** inside `reproduce-fast`, `verify-step4` reuses `verify-step3`'s freshly checked mappings. `make verify-step4` on its own still re-maps.
 
 ---
+
+## Step 7: Theoretical exploration: dynhid0 on the same arrays
+
+### What and why
+Steps 0–6 accelerate one kernel, the GRU block step. Step 7 asks whether the design's arrays serve more than that kernel, without changing them. The test case is the sequence model's next kernel, `dynhid0`: the layer just before the GRU, which per block maps 256 inputs to 64 outputs and is then normalized (RMSNorm over all 8 blocks) and passed through SiLU (spec §2). Its output is the GRU's input x. It is the sequence model's largest layer.
+
+Step 7 is an exploration, not a verified implementation (spec §6 Step 7, §10 change 15):
+- **Measured:** each kernel's mapping on HyCUBE 4×4, HyCUBE 8×8 and gru 4×4, and its simulation on the RTL CGRA-ME generates for that mapping.
+- **Composed:** the cycles of one block step, from those kernel runs.
+- **Not done, by design:** a fixed-point golden model of the layer, real-data vectors, the reduction across the 8 blocks, and an RTL run through `gru_block`.
+
+The kernels, job list and composition come from Jiyoon Han's `dynhid0-mapping` branch. They were moved into this layout with their behaviour unchanged.
+
+### Files added
+| Path | Purpose |
+| --- | --- |
+| `explore/dynhid0/kernels/wm_mac<U>.c`, `gen_mac.py` | Dense layer: U outputs per run share the input vector (U = 3 … 7; generated) |
+| `explore/dynhid0/kernels/wm_pre.c` | Sums + bias → 16-bit pre-activations; the sum and the sum of squares on output pins |
+| `explore/dynhid0/kernels/wm_normact.c` | Scale by the reciprocal RMS and the learned gain, then y · sigmoid(y) from a piecewise-linear table (SiLU) |
+| `explore/dynhid0/kernels/wm_native.c`, `wm_kernel.h` | The same C compiled natively (the RTL tests' reference); reuses `cgra/kernels/gru_kernel.h` |
+| `explore/dynhid0/jobs.yaml` | The kernels, the three arrays (Step 3's architecture options) and every mapping attempt |
+| `explore/dynhid0/explore.py` | Runs the jobs through `cgra/map.py`'s flow → `results/step7/dynhid0_map.{csv,md}`, `results/step7/dfg/`; `--check` re-runs the mapped rows |
+| `explore/dynhid0/run_tb.py`, `test_wm_kernel.py` | RTL test of one mapping (Verilator + cocotb) |
+| `explore/dynhid0/compose.py` | The composed block step → `results/step7/dynhid0_step.{json,md}` |
+
+### How it works
+**Kernels.** They follow Step 3's rules for CGRA-ME's C flow (byte addresses, branch-free arithmetic, single-add recurrences), with two differences:
+- Every base address is a kernel input (an IO pin), so one bitstream serves any layer of this shape.
+- Reductions leave the loop on output pins instead of as running sums in memory, so a multiply-add costs one load per weight and no store. The dense kernel computes U outputs per run, sharing each input load.
+
+On gru 4×4 the pre-activation and normalize kernels use the custom ops `rsat16` and `act16` (`_x` jobs).
+
+**Mapping and RTL tests** (`explore/dynhid0/explore.py`):
+- **Mapper:** Step 3's flow and ClusteredMapper (seed 10), on each array exactly as Step 4 generates it.
+- **Failures are results:** a job that fails or times out is reported, not an error. A job with `ii: auto` tries each II upward from its resource bound until one maps.
+- **RTL test:** every mapping is simulated on the RTL CGRA-ME generates for its II, on random operands, against the same C compiled natively. Memory regions and output pins are compared bit for bit, and the test measures the cycles until the result is complete.
+
+**Composition** (`explore/dynhid0/compose.py`). One block step is:
+- ⌈64 / U⌉ dense runs of 257 iterations;
+- one pre-activation run;
+- one normalize + SiLU run.
+
+The array uses the passing mapping with the most multiply-adds per cycle, or the smallest II. Each part is charged as Step 5 counts the GRU step:
+- **Runs:** II × iterations, plus the pipeline fill measured in the RTL test.
+- **Controller:** main's per-run overhead.
+- **Configuration:** three loads of the array's scan chain as built.
+
+`compose.py` checks that its overhead formula reproduces Step 5's measured GRU-step overhead on all three arrays.
+
+The reduction across blocks is left to the host: it would compute the reciprocal RMS from the 8 blocks' sums of squares, between the pre-activation and normalize runs.
+
+### Results
+**Mappings** (`results/step7/dynhid0_map.md`): every kernel maps on every array within the contexts the array was built with, and every mapping used passes its RTL test. One mapping maps but computes wrong results: `wm_pre` at II 1 on HyCUBE 8×8 fails its RTL test (both sums wrong), so II 2 is used. This is a second case, after Step 6's ILPMapper finding, where a successful mapping alone was not enough.
+
+**Composed block step** (`results/step7/dynhid0_step.md`, with Step 5's GRU numbers from `results/step5/cycles.md` for comparison):
+
+| | HyCUBE 4×4 | HyCUBE 8×8 | gru 4×4 |
+| --- | --- | --- | --- |
+| Dense kernel: outputs per iteration, II | 3, II 1 | 6, II 1 | 4, II 1 |
+| Pre-activation, normalize + SiLU: II | 2, 4 | 2, 2 | 2, 3 |
+| Block step, composed (cycles) | 24,508 | 29,928 | 16,417 |
+| Configuration share | 67.1% | 86.0% | 63.8% |
+| Speed vs HyCUBE 4×4 (GRU block step) | 1.00× (1.00×) | 0.82× (0.73×) | 1.49× (2.47×) |
+| Area × time vs HyCUBE 4×4 (GRU block step) | 1.00 (1.00) | 3.07 (3.43) | 1.12 (0.68) |
+
+What this shows (`results/step7/dynhid0_step.md`):
+- **The arrays run more than the GRU.** The largest layer of the sequence model maps on all three arrays without changing them.
+- **The specialized array's advantage shrinks.** `gru` still takes the fewest cycles, but its custom units fit this layer less well than the GRU's gates. At its longer clock period, its area × time is slightly worse than HyCUBE 4×4's.
+- **Configuration still dominates.** It is 64–86% of the composed step, as for the GRU in Step 5.
+
+### Rerun from a fresh clone
+```sh
+make verify-step7                                      # the mapped rows again + the composition
+```
+Expected output ends with `verify-step7: PASS`, after 194 s on a 16-core node (`results/step7/runtime.json`). It checks that the dense kernels are what `gen_mac.py` writes and that every DFG is unchanged. It re-maps every committed mapped row at its II, re-runs its RTL test, and compares each row with the committed CSV, map time aside. Finally it recomputes the composition. Failed and timed-out attempts are not re-run, because they depend on the time limit and the machine. `make reproduce-full` re-runs the whole sweep:
+```sh
+scripts/hw.sh python3 explore/dynhid0/explore.py       # every job; rewrites results/step7/dynhid0_map.*
+$WMCGRA_VENV/bin/python explore/dynhid0/compose.py     # rewrites results/step7/dynhid0_step.*
+```
+
+### Pass criteria (spec §6 Step 7)
+- [x] The generated dense kernels are current.
+- [x] Every committed mapped row maps again with the same result and the same RTL-test outcome.
+- [x] The composed block step reproduces from the mappings and Step 5's results.
+
+### What Step 7 does not show
+- **Correctness of the layer:** the RTL tests compare the mapped array with the C, not the C with DreamerV3. There is no fixed-point specification of this layer, and the normalize kernel's gate table is its own, not Step 1's tanh table.
+- **The step in hardware:** `gru_block`'s controller drives IO pins but does not sample them. Running these kernels in sequence would need a controller that stores the dense runs' output pins in the scratchpad, plus a host round trip for the reciprocal RMS.
+- **Shared array:** each mapping is simulated on the array generated for its own II. Step 4's check that a bitstream runs on the shared array with more contexts (`rtl/check_shared_array.py`) is not repeated here.
 
 ## Known limitations
 - **Configuration dominates** (`results/step5/cycles.md`): CGRA-ME's configuration is a 1-bit scan chain, reloaded at every kernel change, and the array is held idle while it shifts. That is 68.2% of a block step on HyCUBE 4×4, 78.2% on HyCUBE 8×8 and 54.0% on gru 4×4.

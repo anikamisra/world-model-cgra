@@ -17,7 +17,7 @@ def main():
   rows = [dict(step=r['step'], exit_code=int(r['exit_code']), wall_s=int(r['wall_s']))
           for r in csv.DictReader(open(sys.argv[1]), delimiter='\t')]
   commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO, capture_output=True, text=True).stdout.strip()
-  ok = len(rows) == 6 and all(r['exit_code'] == 0 for r in rows)
+  ok = len(rows) == 7 and all(r['exit_code'] == 0 for r in rows)
   total = sum(r['wall_s'] for r in rows)
   OUT.mkdir(parents=True, exist_ok=True)
   (OUT / 'reproduce_fast.json').write_text(json.dumps(dict(commit=commit, platform=f'{platform.system()} {platform.machine()}',

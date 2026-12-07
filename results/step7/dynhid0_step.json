@@ -1,0 +1,343 @@
+{
+ "layer": {
+  "name": "dyn/dynhid0, one block",
+  "inputs": 256,
+  "outputs": 64,
+  "macs": 16384
+ },
+ "arrays": {
+  "hycube4": {
+   "label": "HyCUBE 4x4",
+   "main": {
+    "contexts": 5,
+    "chain_bits": 5483,
+    "area_um2": 170912.448,
+    "path_ps": 2310.97,
+    "gru_cycles": 48235,
+    "gru_config": 32898,
+    "gru_runs_cycles": 14361,
+    "gru_overhead": 976,
+    "gru_overhead_formula": 976
+   },
+   "dense": {
+    "kernel": "wm_mac3",
+    "ii": 1,
+    "fill": 7,
+    "outputs": 3,
+    "bits_per_context": 1097,
+    "pe_ops": 16,
+    "mem_ops": 4
+   },
+   "pre": {
+    "kernel": "wm_pre",
+    "ii": 2,
+    "fill": 15,
+    "outputs": 0,
+    "bits_per_context": 1097,
+    "pe_ops": 26,
+    "mem_ops": 3
+   },
+   "normact": {
+    "kernel": "wm_normact",
+    "ii": 4,
+    "fill": 34,
+    "outputs": 0,
+    "bits_per_context": 1096,
+    "pe_ops": 47,
+    "mem_ops": 5
+   },
+   "attempts": {
+    "dense": [
+     {
+      "kernel": "wm_mac3",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_mac4",
+      "ii": 1,
+      "status": "failed: Impossible to place op i18_load(load)",
+      "rtl": "-"
+     }
+    ],
+    "pre": [
+     {
+      "kernel": "wm_pre",
+      "ii": 2,
+      "status": "mapped",
+      "rtl": "PASS"
+     }
+    ],
+    "normact": [
+     {
+      "kernel": "wm_normact",
+      "ii": 3,
+      "status": "failed (timeout)",
+      "rtl": "-"
+     },
+     {
+      "kernel": "wm_normact",
+      "ii": 4,
+      "status": "mapped",
+      "rtl": "PASS"
+     }
+    ]
+   },
+   "runs": 24,
+   "dense_runs": 22,
+   "loads": 3,
+   "contexts_needed": 4,
+   "fits_as_built": true,
+   "chain_bits": 5483,
+   "config_cycles": 16449,
+   "run_cycles": 6247,
+   "overhead_cycles": 1812,
+   "cycles": 24508,
+   "dense_run_cycles": 5808,
+   "config_share": 0.6711685980088135,
+   "time_us": 56.637252759999996,
+   "macs_per_cycle_in_runs": 2.8209366391184574,
+   "speed_vs_hycube4": 1.0,
+   "area_time_vs_hycube4": 1.0
+  },
+  "hycube8": {
+   "label": "HyCUBE 8x8",
+   "main": {
+    "contexts": 2,
+    "chain_bits": 8577,
+    "area_um2": 579470.892,
+    "path_ps": 1715.34,
+    "gru_cycles": 65791,
+    "gru_config": 51462,
+    "gru_runs_cycles": 13479,
+    "gru_overhead": 850,
+    "gru_overhead_formula": 850
+   },
+   "dense": {
+    "kernel": "wm_mac6",
+    "ii": 1,
+    "fill": 7,
+    "outputs": 6,
+    "bits_per_context": 4289,
+    "pe_ops": 28,
+    "mem_ops": 7
+   },
+   "pre": {
+    "kernel": "wm_pre",
+    "ii": 2,
+    "fill": 15,
+    "outputs": 0,
+    "bits_per_context": 4289,
+    "pe_ops": 26,
+    "mem_ops": 3
+   },
+   "normact": {
+    "kernel": "wm_normact",
+    "ii": 2,
+    "fill": 38,
+    "outputs": 0,
+    "bits_per_context": 4289,
+    "pe_ops": 47,
+    "mem_ops": 5
+   },
+   "attempts": {
+    "dense": [
+     {
+      "kernel": "wm_mac4",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_mac3",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_mac5",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_mac6",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_mac7",
+      "ii": 1,
+      "status": "failed (timeout)",
+      "rtl": "-"
+     }
+    ],
+    "pre": [
+     {
+      "kernel": "wm_pre",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "FAIL"
+     },
+     {
+      "kernel": "wm_pre",
+      "ii": 2,
+      "status": "mapped",
+      "rtl": "PASS"
+     }
+    ],
+    "normact": [
+     {
+      "kernel": "wm_normact",
+      "ii": 1,
+      "status": "failed (timeout)",
+      "rtl": "-"
+     },
+     {
+      "kernel": "wm_normact",
+      "ii": 2,
+      "status": "mapped",
+      "rtl": "PASS"
+     }
+    ]
+   },
+   "runs": 13,
+   "dense_runs": 11,
+   "loads": 3,
+   "contexts_needed": 2,
+   "fits_as_built": true,
+   "chain_bits": 8577,
+   "config_cycles": 25731,
+   "run_cycles": 3217,
+   "overhead_cycles": 980,
+   "cycles": 29928,
+   "dense_run_cycles": 2904,
+   "config_share": 0.8597634322373697,
+   "time_us": 51.33669551999999,
+   "macs_per_cycle_in_runs": 5.641873278236915,
+   "speed_vs_hycube4": 0.8188986901897888,
+   "area_time_vs_hycube4": 3.073149313141735
+  },
+  "gru4": {
+   "label": "gru 4x4",
+   "main": {
+    "contexts": 3,
+    "chain_bits": 3494,
+    "area_um2": 186894.526,
+    "path_ps": 3534.76,
+    "gru_cycles": 19413,
+    "gru_config": 10482,
+    "gru_runs_cycles": 8673,
+    "gru_overhead": 258,
+    "gru_overhead_formula": 258
+   },
+   "dense": {
+    "kernel": "wm_mac4",
+    "ii": 1,
+    "fill": 7,
+    "outputs": 4,
+    "bits_per_context": 1165,
+    "pe_ops": 20,
+    "mem_ops": 5
+   },
+   "pre": {
+    "kernel": "wm_pre_x",
+    "ii": 2,
+    "fill": 9,
+    "outputs": 0,
+    "bits_per_context": 1165,
+    "pe_ops": 18,
+    "mem_ops": 3
+   },
+   "normact": {
+    "kernel": "wm_normact_x",
+    "ii": 3,
+    "fill": 18,
+    "outputs": 0,
+    "bits_per_context": 1165,
+    "pe_ops": 28,
+    "mem_ops": 5
+   },
+   "attempts": {
+    "dense": [
+     {
+      "kernel": "wm_mac4",
+      "ii": 1,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_mac5",
+      "ii": 1,
+      "status": "failed: [ERROR] ERR: net: i13_load_out could not be routed",
+      "rtl": "-"
+     },
+     {
+      "kernel": "wm_mac6",
+      "ii": 1,
+      "status": "failed: Impossible to place op shlshl(shl)",
+      "rtl": "-"
+     }
+    ],
+    "pre": [
+     {
+      "kernel": "wm_pre_x",
+      "ii": 1,
+      "status": "failed (timeout)",
+      "rtl": "-"
+     },
+     {
+      "kernel": "wm_pre_x",
+      "ii": 2,
+      "status": "mapped",
+      "rtl": "PASS"
+     }
+    ],
+    "normact": [
+     {
+      "kernel": "wm_normact_x",
+      "ii": 1,
+      "status": "failed: Impossible to place op shr9ashr(ashr)",
+      "rtl": "-"
+     },
+     {
+      "kernel": "wm_normact_x",
+      "ii": 2,
+      "status": "failed (timeout)",
+      "rtl": "-"
+     },
+     {
+      "kernel": "wm_normact_x",
+      "ii": 3,
+      "status": "mapped",
+      "rtl": "PASS"
+     },
+     {
+      "kernel": "wm_normact_x",
+      "ii": 4,
+      "status": "mapped",
+      "rtl": "PASS"
+     }
+    ]
+   },
+   "runs": 18,
+   "dense_runs": 16,
+   "loads": 3,
+   "contexts_needed": 3,
+   "fits_as_built": true,
+   "chain_bits": 3494,
+   "config_cycles": 10482,
+   "run_cycles": 4576,
+   "overhead_cycles": 1359,
+   "cycles": 16417,
+   "dense_run_cycles": 4224,
+   "config_share": 0.6384844977766949,
+   "time_us": 58.03015492,
+   "macs_per_cycle_in_runs": 3.878787878787879,
+   "speed_vs_hycube4": 1.4928427849180728,
+   "area_time_vs_hycube4": 1.120403449748165
+  }
+ }
+}

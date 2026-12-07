@@ -1,0 +1,61 @@
+# Step 7 (theoretical exploration): one block of dyn/dynhid0, the dense layer in front of the GRU
+# (256 inputs -> 64 outputs, then RMSNorm and SiLU), on main's three arrays exactly as rtl/gen_rtl.py
+# generates them (same architecture options, so the same contexts and scan chains).
+#   scripts/hw.sh python3 explore/dynhid0/explore.py           every job below, each mapping simulated
+#                                                               -> results/step7/dynhid0_map.{csv,md}
+#   scripts/hw.sh python3 explore/dynhid0/explore.py --check   the mapped rows again (make verify-step7)
+# Kernels: the dense layer (U outputs per run share the input vector), the pre-activation with the sums
+# the norm needs, and normalize + scale + SiLU. On gru 4x4 the last two use main's custom operations
+# rsat16 / act16 (`_x`). A failed or timed-out job is a result of the sweep, not an error.
+title: "Step 7: dyn/dynhid0 kernels on main's arrays as built"
+timeout_s: 90
+max_ii: 6
+mapper_opts:
+  ClusteredMapper: {seed: 10}
+
+kernels:
+  wm_mac3: {src: explore/dynhid0/kernels/wm_mac3.c, macs: 3, case: mac}
+  wm_mac4: {src: explore/dynhid0/kernels/wm_mac4.c, macs: 4, case: mac}
+  wm_mac5: {src: explore/dynhid0/kernels/wm_mac5.c, macs: 5, case: mac}
+  wm_mac6: {src: explore/dynhid0/kernels/wm_mac6.c, macs: 6, case: mac}
+  wm_mac7: {src: explore/dynhid0/kernels/wm_mac7.c, macs: 7, case: mac}
+  wm_pre:     {src: explore/dynhid0/kernels/wm_pre.c, case: pre}
+  wm_normact: {src: explore/dynhid0/kernels/wm_normact.c, case: normact}
+  wm_pre_x:     {src: explore/dynhid0/kernels/wm_pre.c, custom_ops: true, case: pre}
+  wm_normact_x: {src: explore/dynhid0/kernels/wm_normact.c, custom_ops: true, case: normact}
+
+archs:
+  hycube4: {id: hycube, opts: "rows=4 cols=4"}                      # main's hycube4: 16 PEs, 4 memory ports
+  hycube8: {id: hycube, opts: "rows=8 cols=8"}                      # main's hycube8: 64 PEs, 8 memory ports
+  gru4:    {id: gru, opts: "rows=4 cols=4 mac_cols=1 act_cols=1"}   # main's gru 4x4: MAC PEs, ACT PEs, 8 memory ports
+
+jobs:
+  # gru 4x4 as built
+  - {kernel: wm_mac4,      arch: gru4, mapper: ClusteredMapper, ii: 1, timeout_s: 120, mapper_opts: {cluster: "false"}}
+  - {kernel: wm_pre_x,     arch: gru4, mapper: ClusteredMapper, ii: auto, timeout_s: 120, mapper_opts: {cluster: "false"}}
+  #   gru 4x4 is generated with 3 contexts on main, so a kernel has to map at II <= 3 to run on it as built.
+  #   wm_normact_x: 120 s is not enough at II 3 (it maps in about 210 s); II 4 maps in seconds.
+  - {kernel: wm_normact_x, arch: gru4, mapper: ClusteredMapper, ii: 1, timeout_s: 120, mapper_opts: {cluster: "false"}}
+  - {kernel: wm_normact_x, arch: gru4, mapper: ClusteredMapper, ii: 2, timeout_s: 120, mapper_opts: {cluster: "false"}}
+  - {kernel: wm_normact_x, arch: gru4, mapper: ClusteredMapper, ii: 3, timeout_s: 600, mapper_opts: {cluster: "false"}}
+  - {kernel: wm_normact_x, arch: gru4, mapper: ClusteredMapper, ii: 4, timeout_s: 120, mapper_opts: {cluster: "false"}}
+  # HyCUBE 4x4 as built (4 memory ports)
+  - {kernel: wm_mac3,    arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: wm_mac4,    arch: hycube4, mapper: ClusteredMapper, ii: 1}
+  - {kernel: wm_pre,     arch: hycube4, mapper: ClusteredMapper, ii: auto}
+  - {kernel: wm_normact, arch: hycube4, mapper: ClusteredMapper, ii: auto}
+  # HyCUBE 8x8 as built
+  - {kernel: wm_mac4,    arch: hycube8, mapper: ClusteredMapper, ii: 1, timeout_s: 150}
+  - {kernel: wm_mac3,    arch: hycube8, mapper: ClusteredMapper, ii: 1, timeout_s: 150}
+  - {kernel: wm_pre,     arch: hycube8, mapper: ClusteredMapper, ii: auto, timeout_s: 150, max_ii: 3}
+  - {kernel: wm_normact, arch: hycube8, mapper: ClusteredMapper, ii: auto, timeout_s: 150, max_ii: 3}
+  # second pass: longer searches where the first one stopped short
+  #   the II 1 mapping of wm_pre on the 8x8 fails its RTL test (both sums wrong), so II 2 is tried explicitly
+  - {kernel: wm_pre,       arch: hycube8, mapper: ClusteredMapper, ii: 2, timeout_s: 150}
+  #   more outputs per run on the array with the most PEs and ports
+  - {kernel: wm_mac5,      arch: hycube8, mapper: ClusteredMapper, ii: 1, timeout_s: 300}
+  - {kernel: wm_mac6,      arch: hycube8, mapper: ClusteredMapper, ii: 1, timeout_s: 300}
+  - {kernel: wm_mac7,      arch: hycube8, mapper: ClusteredMapper, ii: 1, timeout_s: 300}
+  #   and on gru 4x4, whose 8 memory ports allow up to 7 outputs per iteration
+  - {kernel: wm_mac5,      arch: gru4,  mapper: ClusteredMapper, ii: 1, timeout_s: 600, mapper_opts: {cluster: "false"}}
+  - {kernel: wm_mac6,      arch: gru4,  mapper: ClusteredMapper, ii: 1, timeout_s: 600, mapper_opts: {cluster: "false"}}

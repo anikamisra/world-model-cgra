@@ -67,6 +67,7 @@ def load():
   d['range'] = js('step2/range_summary.json')
   d['place'] = js('step3/placement.json')
   d['attempts'] = list(csv.DictReader(open(RES / 'step3' / 'attempts.csv')))
+  d['dh0'] = js('step7/dynhid0_step.json')
   return d
 
 
@@ -826,7 +827,7 @@ def slides(d):
   S.append(slide('Step 6 · Reproduction and audit', 'One command re-checks everything', f'''
 <div class="cols">
 <ul>
-<li><code>make reproduce-fast</code>: setup check, then <code>verify-step0</code> … <code>verify-step5</code> from committed inputs, {d['rep']['total_wall_s']:,} s; <code>make verify-step6</code> runs it in a fresh clone.</li>
+<li><code>make reproduce-fast</code>: setup check, then <code>verify-step0</code> … <code>verify-step5</code> and <code>verify-step7</code> from committed inputs, {d['rep']['total_wall_s']:,} s; <code>make verify-step6</code> runs it in a fresh clone.</li>
 <li>A script checks that every result number in the write-up cites its <code>results/</code> file.</li>
 </ul>
 <div>

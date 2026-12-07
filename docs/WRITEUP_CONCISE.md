@@ -124,6 +124,23 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
 
 **Results** (`results/step6/reproduce_fast.json`): every target passes in a fresh clone of commit `393be4e`, 1,487 s in all on one 16-core node (`verify-step0` 395 s, `verify-step1` 5 s, `verify-step2` 9 s, `verify-step3` 585 s, `verify-step4` 184 s, `verify-step5` 309 s).
 
+## Step 7: A second kernel, `dynhid0` (theoretical exploration)
+
+**What.** To show that the arrays are not limited to the GRU, the sequence model's next kernel, one block of `dynhid0` (256 inputs to 64 outputs, then RMSNorm and SiLU), was written as three C kernels: a dense kernel with several outputs per run, a pre-activation kernel that also returns the sums RMSNorm needs, and a normalize + SiLU kernel. Each was mapped with ClusteredMapper on the three arrays as built, and every mapping was simulated on its generated RTL against the same C compiled natively, on random operands. The block step's cycles are composed from those runs in Step 5's accounting. Not done, by design: a golden model, real data, the reduction across the 8 blocks (the host would compute the reciprocal RMS), and an RTL run through `gru_block`.
+
+**Results** (`results/step7/dynhid0_step.json`; every attempt in `results/step7/dynhid0_map.md`; the GRU numbers in parentheses are Step 5's, with host transfers): every kernel maps on every array within the contexts it was built with; `wm_pre` at II 1 on HyCUBE 8×8 maps but fails its RTL test, so the next II is used.
+
+| | HyCUBE 4×4 | HyCUBE 8×8 | gru 4×4 |
+| --- | --- | --- | --- |
+| Dense kernel: outputs per iteration, II | 3, II 1 | 6, II 1 | 4, II 1 |
+| Pre-activation, normalize + SiLU: II | 2, 4 | 2, 2 | 2, 3 |
+| Block step, composed (cycles) | **24,508** | **29,928** | **16,417** |
+| Configuration share | 67.1% | 86.0% | 63.8% |
+| Speed vs HyCUBE 4×4 (GRU block step) | 1.00× (1.00×) | 0.82× (0.73×) | 1.49× (2.47×) |
+| Area × time vs HyCUBE 4×4 (GRU block step) | 1.00 (1.00) | 3.07 (3.43) | 1.12 (0.68) |
+
+`gru`'s custom units help less here than on the GRU: 1.49× fewer cycles than HyCUBE 4×4, against 2.47× on the GRU (`results/step5/cycles.csv`), and configuration loading still dominates every array.
+
 ## Limitations and next steps
 
 - Configuration dominates: CGRA-ME's 1-bit scan chain takes 68.2%, 78.2% and 54.0% of a block step (`results/step5/cycles.csv`). A wider configuration port, double-buffered bitstreams, or running each kernel over all 8 blocks before switching would cut it.

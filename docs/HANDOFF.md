@@ -1,4 +1,4 @@
-# Handoff: state of the project (updated 2026-11-05, after Step 6)
+# Handoff: state of the project (updated 2026-12-07, Step 7)
 
 For a new Claude Code session. The project now runs on the UMich ARC Lighthouse server (moved from the Mac on 2026-11-02). The authoritative documents:
 - **The process:** `prompt.md` (outside the repo, next to it). The core rules are summarized below.
@@ -34,6 +34,7 @@ For a new Claude Code session. The project now runs on the UMich ARC Lighthouse 
 - Team hand-off: PR #12 merges `Chris` into `main`; teammates branch off `main` and follow the README (layout, setup, running, further work). All step and slides branches were merged and deleted (only `main` and `Chris` remain).
 - After the plan: `docs/slides.html` and `docs/WRITEUP_CONCISE.md`, generated from `results/` by `scripts/make_slides.py` and `scripts/make_writeup_concise.py` (branch `slides`). Regenerate them whenever results change (`make slides writeup-concise`); `make verify-step6` checks them (PR #8 review), before its fresh-clone run. That run rewrites `results/step6/reproduce_fast.*`, which both quote, so commit the regenerated summaries with the run's record.
 - Final audit (on `step-6-writeup`, PR #7): every step re-read against the spec. No committed result changed; latent bugs and doc errors fixed (WRITEUP Step 6, "Final audit"). New invariants enforced: the 32-bit accumulator range (`golden.fixed.check_hw_acc_range`), drain tails (`cgra/schedule.py check_drain_tails`, in `gen_rtl.py`), the host protocol (`tb/gru_block/run_protocol.py`, in `verify-step4`).
+- Step 7 (branch `step-7-dynhid0-explore`, spec §10 change 15): a theoretical exploration from Jiyoon Han's `dynhid0-mapping` branch, moved to `explore/dynhid0/` with its behaviour unchanged. `dynhid0`'s kernels are mapped on the three arrays and each mapping is simulated against the native C (no golden model, no `gru_block` integration). `make verify-step7` re-runs the mapped rows; `reproduce-fast` runs it after `verify-step5`, `reproduce-full` re-runs the whole sweep. Jiyoon's `jiyoon` branch (`fullstep/`, `multiwm/`) is exploratory and out of scope (her call).
 
 ## Working on Lighthouse
 - **SLURM:** the user's commands are in `~/Documents/lighthouse_cmds.md` (account and partition `ramanvr`).

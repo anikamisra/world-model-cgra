@@ -166,8 +166,8 @@ All are optional. `scripts/env.sh` sets the defaults, and every script and make 
 | `make verify-step4` | RTL regenerated and compared, lint, shared-array check, smoke and host-protocol tests | about 12 min (re-maps; 3 min inside `reproduce-fast`) |
 | `make verify-step5` | regression of every vector file (block 0) on every array; cycle counts and synthesis reproduce exactly; plots | about 5 min |
 | `make verify-step7` | Step 7: every mapped `dynhid0` kernel re-mapped and re-simulated, compared with the committed rows; composition reproduces | about 3 min |
-| `make reproduce-fast` | setup check, then `verify-step0` … `verify-step5` and `verify-step7` in order, from committed inputs (no training, no network) | about 25 min |
-| `make verify-step6` | summaries check, `reproduce-fast` in a fresh clone, write-up number check | about 25 min |
+| `make reproduce-fast` | setup check, then `verify-step0` … `verify-step5` and `verify-step7` in order, from committed inputs (no training, no network) | about 30 min |
+| `make verify-step6` | summaries check, `reproduce-fast` in a fresh clone, write-up number check | about 30 min |
 | `make reproduce-full` | retrain DreamerV3 and regenerate every result (asks first; `scripts/reproduce.sh --full --dry-run` prints the plan) | hours (GPU) |
 | `make test` | golden-model unit tests only | seconds |
 | `make slides`, `make writeup-concise`, `make summaries-check` | regenerate or check the two decks and `docs/WRITEUP_CONCISE.md` from `results/` | seconds |

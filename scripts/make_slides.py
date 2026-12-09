@@ -1,4 +1,4 @@
-"""Write docs/slides.html: a short slide deck that walks a team through each step of the project.
+"""Write docs/slides.html: a short slide deck that walks through each step of the project.
 
 Usage (repo root): python3 scripts/make_slides.py [--check]
 Every number on the slides is read from the committed results/ files (and rtl/generated/<arch>/

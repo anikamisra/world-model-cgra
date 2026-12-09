@@ -1,236 +1,175 @@
-# world-model-cgra
+# Accelerating DreamerV3's World-Model Step on CGRAs
 
-EECS 573 project: accelerate one forward step of the block-GRU inside DreamerV3's world model (the
-RSSM) on a coarse-grained reconfigurable array (CGRA). We compare a generic CGRA (CGRA-ME's built-in
-HyCUBE, 4×4 and 8×8) with one specialized for this workload (`gru`, 4×4). Each is mapped with
-CGRA-ME 2.0.1, and the generated RTL is checked bit for bit against a fixed-point golden model
-driven by data from a trained DreamerV3 agent.
+*EECS 573 course project.*
 
-**Start here:**
-- [`docs/slides.html`](docs/slides.html): the slide deck. Open it in a browser and use the arrow keys.
-- [`docs/WRITEUP_CONCISE.md`](docs/WRITEUP_CONCISE.md): each step in a few paragraphs, with its results.
-- [`docs/WRITEUP.md`](docs/WRITEUP.md): the full write-up, covering every design decision, deviation from the spec, rerun command, known limitations and troubleshooting.
-- [`docs/RSSM_team_plan.md`](docs/RSSM_team_plan.md): the spec the work follows. Its §10 records every approved change.
+DreamerV3 learns a model of its environment and plans by imagining thousands of short rollouts through it. Every imagined or observed step runs the model's recurrent core: a block-GRU update of the state h, made of eight independent 64-wide blocks. This project takes one block of that GRU step from a trained DreamerV3 agent down to hardware, on a coarse-grained reconfigurable array (CGRA). It compares two kinds of array:
 
-**Headline results.** The specialized 4×4 array takes 2.47× fewer cycles per block step than
-HyCUBE 4×4, for about 9% more logic area. All three arrays are bit-exact on every committed test
-vector. Loading configurations through CGRA-ME's 1-bit scan chain dominates the cycle count. All of
-this comes from `results/step5/summary.md` and `results/step5/cycles.md`.
+- **Generic:** CGRA-ME's built-in HyCUBE, at 4×4 and 8×8.
+- **Specialized:** `gru` (4×4), our own array, with fused multiply-accumulate (MAC) PEs, activation PEs that evaluate tanh and σ in one operation, and memory ports on both sides of every row.
 
----
+Every step of the flow is done for real and checked:
+- **Training and data:** we train the agent and record real data from it.
+- **Golden model:** a bit-accurate fixed-point model of the block step.
+- **Kernels:** C kernels written for CGRA-ME 2.0.1.
+- **Mapping:** each kernel is mapped onto each array.
+- **RTL:** the generated array is wrapped in a controller.
+- **Evaluation:** the RTL is simulated bit for bit against the golden model on every test vector, then synthesized for area and timing.
 
-## Repository layout
+## Results at a glance
 
-The work was done in seven steps (0–6, `docs/RSSM_team_plan.md` §6). Most directories belong to one
-step, and every reported number is written to `results/stepN/` by a committed script.
+| | HyCUBE 4×4 | HyCUBE 8×8 | `gru` 4×4 |
+| --- | --- | --- | --- |
+| Cycles per block step (with host transfers) | 48,363 | 65,919 | **19,541** |
+| Speedup vs HyCUBE 4×4 | 1.00× | 0.73× | **2.47×** |
+| Share of cycles spent loading configurations | 68.2% | 78.2% | 54.0% |
+| Logic area (µm², Nangate45) | 170,912 | 579,471 | 186,895 |
+| Slowest module path (ps) | 2311 | 1715 | 3535 |
+| Area × time vs HyCUBE 4×4 | 1.00 | 3.43 | **0.68** |
 
-```
-world-model-cgra/
-├── Makefile                setup, verify-step0 … verify-step6, reproduce-fast/-full, slides (see below)
-├── README.md
-├── params/                 Step 1. The single source of truth for the kernel
-│   ├── gru_params.yaml       block size B, fixed-point formats, shifts, CGRA memory map
-│   ├── gen_params.py         generates golden/params.py, rtl/gru_params_pkg.sv, cgra/kernels/gru_params.h
-│   └── size1m_core_params.npz  trained DreamerV3 parameters (exported in Step 2)
-├── golden/                 Step 1. Bit-accurate reference
-│   ├── fixed.py              the fixed-point block step everything must match (int64 NumPy)
-│   ├── float_ref.py, host.py float reference; host model that builds x from h (DreamerV3's layers)
-│   ├── tanh_table.py/.hex    the 128-segment piecewise-linear tanh table
-│   ├── npz2hex.py            vector .npz → RTL hex files with the expected h
-│   ├── numerics.py           activation-error report → results/step1/numerics.*
-│   └── tests/                pytest unit tests (make test)
-├── workload/               Step 2. DreamerV3 training and test data
-│   ├── train.sh, run_dreamer.py   train the pinned DreamerV3 (walker-walk)
-│   ├── export_params.py, dump_vectors.py, directed_vectors.py   parameters and vectors
-│   ├── accuracy_report.py, accuracy_ablation.py, range_summary.py, baseline_timing.py
-│   ├── generate_step2.sh     regenerates every Step 2 output from a training logdir
-│   └── manifest.py           vectors/MANIFEST.md (hashes); `check` verifies them
-├── vectors/                Step 2. Committed test vectors: size1m/{imagine,observe,directed}/*.npz, MANIFEST.md
-├── cgra/                   Step 3. Kernels, architecture and mapping
-│   ├── kernels/              the C kernels, one directory each (gru_mac/, gru_gate_r/, gru_mac1/, …),
-│   │                         gru_kernel.h (fixed-point macros), native_test.c (host build of the same C)
-│   ├── archs/GruArch.cpp     the specialized `gru` architecture (copied into CGRA-ME by make setup-cgrame)
-│   ├── ops/                  custom ops act16/rsat16 (gen_ops.py → wmcgra_ops.inc) and the scheduler model (gen_sched.py)
-│   ├── sched/                gru_supported_ops.dot, the latency model ClusteredMapper reads for `gru`
-│   ├── cgra-me.patch         our changes to CGRA-ME 2.0.1: ASHR fix, `gru` registration, custom ops,
-│   │                         constant-distribution fix, ILPMapper fix
-│   ├── mappings.yaml         the mapping jobs in use (kernel × array × mapper × II) and each array's kernel schedule
-│   ├── attempts.yaml, attempts_ilp.yaml   configurations tried and reported, not required to map
-│   ├── map.py                mapping driver → results/step3/mapping.*, DFGs, kernel testbenches
-│   ├── schedule.py           each kernel run's inputs and drain marker; the drain-tail safety check
-│   ├── lower_ops.py          rewrites custom-op markers in the DFG into act16/rsat16
-│   ├── native_check.py       the C, compiled natively, against the golden model
-│   └── placement.py          which PE and context each op uses → results/step3/placement.*
-├── rtl/                    Step 4. The hardware around CGRA-ME's array
-│   ├── gru_block.sv          top module: controller (load / run / tail / stop), scan-chain loader, host port
-│   ├── gru_scratchpad.sv, gru_cfg_rom.sv, gru_params_pkg.sv (generated by params/gen_params.py)
-│   ├── gen_rtl.py            writes rtl/generated/<arch>/ from the mappings
-│   ├── generated/<arch>/     hycube4, hycube8, gru4: CGRA-ME's array Verilog, configuration package, wrapper, manifest
-│   └── lint.py, lint.vlt, check_shared_array.py
-├── tb/                     cocotb testbenches (Verilator)
-│   ├── cgrame_smoke/         Step 0: a MAC loop through the whole CGRA-ME flow, plus probes
-│   ├── ops/                  the custom ops' Verilog against the golden functions
-│   ├── cgra_kernel/          Step 3: one mapped kernel on CGRA-ME's RTL
-│   └── gru_block/            Steps 4–5: smoke test, host-protocol test, full regression
-├── eval/                   Step 5. analytical_model.py (Step 3), cycles.py, synth.py (Yosys + Nangate45), plots.py
-├── results/step0 … step6/  every reported number, machine-written (never edit by hand)
-├── scripts/                environment (env.sh, cluster_env.sh), container runner (hw.sh), setup_*.sh,
-│                           reproduce.sh, check_writeup.py, make_slides.py, make_writeup_concise.py
-├── docker/                 the wmcgra-hw hardware-toolchain image (Dockerfile, pinned Python packages)
-├── third_party/dreamerv3/  DreamerV3, a git submodule pinned to e01491f (never edited)
-└── docs/                   spec, write-ups, slides, HANDOFF.md (development notes; machine-specific parts won't apply to you)
-```
+Sources: `results/step5/summary.md` and `results/step5/cycles.csv`.
 
-Not in git: the Python venv, the hardware image, the CGRA-ME build, DreamerV3 logdirs and every
-work directory. They live under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`).
+- **Correctness:** all three arrays are bit-exact against the golden model on every committed vector file. Over all eight blocks, 169,984 state words were checked per array, with 0 mismatches (`results/step5/regression_8blocks_*.md`).
+- **Workload:**
+  - The trained agent's mean episode return rose from 36.7 to 969.1 on walker-walk (`results/step2/train_curve.md`).
+  - The fixed-point step meets its accuracy targets against float32: one step, and 15-step closed-loop rollouts (`results/step2/accuracy.md`).
+- **What limits the CGRAs:** CGRA-ME loads every kernel's configuration through a 1-bit scan chain, which is most of every block step.
+  - At its clock bound, one `gru` array needs 69.1 µs per block step.
+  - A server CPU needs 9.57 µs and an H100 37.8 µs, at batch 1 (`results/step5/summary.md`).
+- **A second kernel (Step 7, exploratory):** `dynhid0`, the layer that feeds the GRU, also maps on all three arrays. Its block step is estimated, composed from per-kernel RTL runs with no golden model, at:
+  - 24,508 cycles on HyCUBE 4×4;
+  - 29,928 cycles on HyCUBE 8×8;
+  - 16,417 cycles on `gru` 4×4.
 
----
+  Source: `results/step7/dynhid0_step.md`.
 
-## Setting up on your machine
+## Where to look
 
-### What you need
-- **git** and **[uv](https://docs.astral.sh/uv/)**. uv installs the pinned Python 3.11 and packages from `requirements.lock`.
-- **A container runtime**, either of:
-  - Docker (Linux, or macOS through colima);
-  - on Linux without Docker (e.g. an HPC cluster), Singularity or Apptainer, plus rootless podman to build the image.
-- **CGRA-ME v2.0.1 source.** Its licence doesn't allow redistribution, so it isn't in this repo: each person downloads it from the [CGRA-ME website](http://cgra-me.ece.utoronto.ca/). Unpack it next to this repo as `cgra-me-release-v2.0.1/`, or point `CGRA_ME_ROOT` at it. Setup copies it, applies `cgra/cgra-me.patch` and builds it inside the container. Your copy is never modified.
-- **Network access once,** during setup: packages, the container image, and the Nangate45 cell library (`scripts/setup_pdk.sh`, pinned and SHA256-checked).
+| To see | Open |
+| --- | --- |
+| The project in a few minutes | [`docs/slides.html`](docs/slides.html): download it and open it in a browser (arrow keys to navigate) |
+| Every step and its results, briefly | [`docs/WRITEUP_CONCISE.md`](docs/WRITEUP_CONCISE.md) |
+| Design decisions, deviations, rerun commands, limitations | [`docs/WRITEUP.md`](docs/WRITEUP.md) |
+| The specification the work follows, and its change log | [`docs/RSSM_team_plan.md`](docs/RSSM_team_plan.md) |
+| The custom `gru` architecture | [`cgra/archs/GruArch.cpp`](cgra/archs/GruArch.cpp) and the custom operations in [`cgra/ops/gen_ops.py`](cgra/ops/gen_ops.py) |
+| The C kernels mapped onto the arrays | [`cgra/kernels/`](cgra/kernels/), starting with [`gru_kernel.h`](cgra/kernels/gru_kernel.h) and [`gru_mac/gru_mac.c`](cgra/kernels/gru_mac/gru_mac.c) |
+| The golden model | [`golden/fixed.py`](golden/fixed.py), with its formats in [`params/gru_params.yaml`](params/gru_params.yaml) |
+| The hardware around each array | [`rtl/gru_block.sv`](rtl/gru_block.sv) (controller, scan-chain loader, host port) |
+| The verification | [`tb/gru_block/`](tb/gru_block/) (regression and host-protocol tests) and [`cgra/native_check.py`](cgra/native_check.py) |
+| The `dynhid0` exploration | [`explore/dynhid0/README.md`](explore/dynhid0/README.md) |
+| Every reported number | [`results/`](results/): machine-written by the scripts, one folder per step |
+
+## How the project is organized
+
+The work was done in steps, each with a `make` target that re-checks it from committed inputs:
+
+| Step | What it does | Check | Main results |
+| --- | --- | --- | --- |
+| 0 | Toolchain: containers, DreamerV3 and CGRA-ME smoke tests | `make verify-step0` | `results/step0/` |
+| 1 | Fixed-point golden model and its numerics | `make verify-step1` | `results/step1/numerics.md` |
+| 2 | Train DreamerV3, dump test vectors, accuracy and CPU/GPU baselines | `make verify-step2` | `results/step2/accuracy.md` |
+| 3 | C kernels, the `gru` architecture, mapping with CGRA-ME | `make verify-step3` | `results/step3/mapping.md` |
+| 4 | RTL: each generated array wrapped in `gru_block` | `make verify-step4` | `results/step4/smoke.md` |
+| 5 | Regression, cycle counts, synthesis, comparisons | `make verify-step5` | `results/step5/summary.md` |
+| 6 | Write-up and one-command reproduction | `make verify-step6` | `results/step6/reproduce_fast.md` |
+| 7 | Exploration: `dynhid0` mapped on the same arrays | `make verify-step7` | `results/step7/dynhid0_step.md` |
+
+## Reproducing the results
+
+### Requirements
+- **Machine:** Linux x86_64, where the committed results were produced. macOS on Apple Silicon also runs, but CGRA-ME may map some kernels differently there (see Troubleshooting in `docs/WRITEUP.md`). Plan for 16 CPU cores and 64 GB of memory.
+- **Tools:** git and [uv](https://docs.astral.sh/uv/). uv installs the pinned Python 3.11 and the packages in `requirements.lock`.
+- **A container runtime:** either Docker, or, on Linux without Docker (e.g. a cluster), Singularity/Apptainer plus rootless podman. The hardware tools (CGRA-ME, LLVM, Verilator, Yosys, cocotb) all run in one image, built from `docker/Dockerfile`.
+- **CGRA-ME v2.0.1 source:** its licence does not allow redistribution, so download it from the [CGRA-ME website](http://cgra-me.ece.utoronto.ca/). Unpack it next to this repository as `cgra-me-release-v2.0.1/`, or set `CGRA_ME_ROOT`. Setup copies it, applies our patch (`cgra/cgra-me.patch`), and builds it inside the container; your copy is never modified.
+- **Network access once, during setup:** for packages, the container image and the Nangate45 cell library (pinned and checksummed).
 - **Optional:**
-  - **NVIDIA GPU:** only needed to retrain DreamerV3, or to time the GPU baseline.
-  - **Gurobi Academic WLS licence** at `~/gurobi.lic` (or `GRB_LICENSE_FILE`): enables CGRA-ME's ILP mappers. Without it, those rows are skipped with a notice and every check still passes.
+  - an NVIDIA GPU, needed only to retrain DreamerV3;
+  - a Gurobi licence (`~/gurobi.lic`), needed only for the reported ILP-mapper attempts. Without one, those rows are skipped with a notice.
 
-### Clone and set up
+### Set up
 ```sh
 git clone --recurse-submodules https://github.com/anikamisra/world-model-cgra.git
 cd world-model-cgra
-git checkout -b my-feature           # work on your own branch off main
+make setup     # Python venv, DreamerV3 submodule, hardware image, CGRA-ME build, Nangate45 library
 ```
 
-**Linux or macOS with Docker:**
+**Linux without Docker:** source the environment file first, in every shell. It keeps the venv, artifacts and caches under `$WMCGRA_SCRATCH` and runs the hardware image with Singularity.
 ```sh
-# macOS only: a Docker engine through colima
-brew install uv colima docker docker-buildx
-colima start --vm-type vz --arch aarch64 --cpu 6 --memory 8 --disk 60 --mount ~:w
-
-make setup           # submodules, Python venv, wmcgra-hw image, CGRA-ME build, Nangate45 liberty
-make verify-step0    # toolchain proof: environment report, DreamerV3 smoke test, CGRA-ME smoke test
-```
-
-**Linux without Docker (e.g. a cluster):** source the environment file first, in every new shell
-and every job script. It puts the venv, artifacts and caches under `$WMCGRA_SCRATCH`, and runs the
-hardware tools from a Singularity image built from the same `docker/Dockerfile`.
-```sh
-export WMCGRA_SCRATCH=/path/to/large/scratch/wmcgra   # default ~/wmcgra-scratch
-export WMCGRA_CONTAINER_MODULE=singularity            # only if the runtime is an environment module
-export WMCGRA_CUDA=0                                  # only if the machine has no NVIDIA GPU
+export WMCGRA_SCRATCH=/path/to/large/scratch/wmcgra
+export WMCGRA_CONTAINER_MODULE=singularity    # only if the runtime is an environment module
 source scripts/cluster_env.sh
 make setup
 ```
-On SLURM, run heavy targets on a compute node, with your own account and partition: 16 CPUs and
-64 GB are enough for every step, plus 1 GPU for training. Scratch file systems are often purged, so
-back up anything you train.
 
-After changing `cgra/cgra-me.patch`, `cgra/archs/`, `cgra/sched/` or `cgra/ops/wmcgra_ops.inc`,
-rebuild CGRA-ME with `make setup-cgrame`; rebuilds are incremental. `make check-env` prints the tool
-inventory of the host and the container (and rewrites `results/step0/env.txt`).
+### Run
+```sh
+make reproduce-fast
+```
+This runs a setup check and then every step's check in order (`verify-step0` … `verify-step5`, then `verify-step7`), using only committed inputs: no training and no network. It takes about 30 minutes on a 16-core machine (`results/step6/reproduce_fast.md`) and ends with `reproduce --fast: PASS`. Each check regenerates its step's outputs and compares them with the committed ones. Among other things, it:
+- remaps every kernel;
+- reruns the RTL regression on every vector file;
+- resynthesizes the arrays, requiring the cycle counts and areas to be byte-identical.
 
-### Environment variables
-All are optional. `scripts/env.sh` sets the defaults, and every script and make target sources it.
+Each step can also be run on its own. These are the wall times on a 16-core machine:
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `WMCGRA_ARTIFACTS` | `~/world-model-cgra-artifacts` | everything large and regenerable: CGRA-ME build, images, logdirs, work directories |
-| `WMCGRA_VENV` | `.venv` | the host Python environment |
-| `CGRA_ME_ROOT` | `../cgra-me-release-v2.0.1` | your CGRA-ME v2.0.1 source (read-only) |
-| `WMCGRA_HW_RUNNER` | `docker` if installed, else `singularity` | how `scripts/hw.sh` runs the hardware image |
-| `GRB_LICENSE_FILE` | `~/gurobi.lic` | Gurobi licence, mounted into the container if present |
-| `WMCGRA_SCRATCH`, `WMCGRA_CONTAINER_MODULE`, `WMCGRA_CUDA` | see `scripts/cluster_env.sh` | machines without Docker |
+| Target | Time |
+| --- | --- |
+| `make verify-step0` | about 7 min |
+| `make verify-step1` | seconds |
+| `make verify-step2` | seconds |
+| `make verify-step3` | about 10 min |
+| `make verify-step4` | about 12 min |
+| `make verify-step5` | about 5 min |
+| `make verify-step7` | about 3 min |
+| `make verify-step6` | about 30 min: `reproduce-fast` in a fresh clone, plus a check that every number in the write-up cites a `results/` file |
 
----
+**A quick look without the hardware toolchain.** This path needs only the Python environment:
+```sh
+make submodules setup-python
+make verify-step1 verify-step2   # golden-model tests and numerics; vector hashes, accuracy report, baselines
+```
 
-## Running things
+**Full regeneration.** `make reproduce-full` retrains DreamerV3 and regenerates every result from scratch. It takes hours on a GPU and asks before starting; `scripts/reproduce.sh --full --dry-run` prints the plan.
 
-### Make targets
-| Target | What it does | Wall time on a 16-core node |
-| --- | --- | --- |
-| `make setup` | everything above (once) | |
-| `make verify-step0` | environment report, DreamerV3 smoke test, CGRA-ME smoke test | about 7 min |
-| `make verify-step1` | generated parameter files current; golden-model unit tests; numerics report | seconds |
-| `make verify-step2` | vector hashes, range summary, accuracy report, baseline timing runs | seconds |
-| `make verify-step3` | native C check, custom-op check, every mapping regenerated, simulated and compared; analytical model and placement reproduce | about 10 min |
-| `make verify-step4` | RTL regenerated and compared, lint, shared-array check, smoke and host-protocol tests | about 12 min (re-maps; 3 min inside `reproduce-fast`) |
-| `make verify-step5` | regression of every vector file (block 0) on every array; cycle counts and synthesis reproduce exactly; plots | about 5 min |
-| `make reproduce-fast` | setup check, then `verify-step0` … `verify-step5` in order, from committed inputs (no training, no network) | about 25 min |
-| `make verify-step6` | summaries check, `reproduce-fast` in a fresh clone, write-up number check | about 25 min |
-| `make reproduce-full` | retrain DreamerV3 and regenerate every result (asks first; `scripts/reproduce.sh --full --dry-run` prints the plan) | hours (GPU) |
-| `make test` | golden-model unit tests only | seconds |
-| `make slides`, `make writeup-concise`, `make summaries-check` | regenerate or check `docs/slides.html` and `docs/WRITEUP_CONCISE.md` from `results/` | seconds |
+Large and regenerable files are not in git:
+- the venv;
+- the hardware image;
+- the CGRA-ME build;
+- training logs;
+- work directories.
 
-The times come from `results/stepN/runtime.json` and `results/step6/reproduce_fast.md`. Every
-target ends with `… PASS`, or stops at the first failure.
+They live under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`). If a step fails, its work directory under `$WMCGRA_ARTIFACTS/work/` holds the logs.
 
-### Running one script
-- **Host Python scripts** (workload, golden, eval): `source scripts/env.sh`, then `$WMCGRA_VENV/bin/python <script>`.
-- **Anything that needs CGRA-ME, Verilator, Yosys or cocotb:** run it in the container with `scripts/hw.sh python3 <script>`. Inside, the repo is at `/work` and `$WMCGRA_ARTIFACTS` at `/artifacts`. For example:
-  ```sh
-  scripts/hw.sh python3 cgra/map.py --only 'gru_mac__gru4'        # map one job (writes nothing to results/)
-  scripts/hw.sh python3 rtl/gen_rtl.py --check                     # is rtl/generated/ current?
-  scripts/hw.sh python3 tb/gru_block/run_regression.py --arch gru4 # regression on one array
-  ```
-- **Work directories:** mapping jobs go to `$WMCGRA_ARTIFACTS/work/step3/<job>/`, with `mapping.dot`, `map.log`, the generated Verilog and the testbench output. Steps 4–5 use `work/step4/` and `work/step5/`. Look there when something fails.
+## Repository layout
 
----
+```
+world-model-cgra/
+├── Makefile           setup, verify-step0 … verify-step7, reproduce-fast / reproduce-full, slides
+├── params/            the single source of the kernel's formats and memory map (generates Python, SystemVerilog and C)
+├── golden/            fixed-point golden model, float reference, tanh table, tests
+├── workload/          DreamerV3 training, parameter export, test-vector dumps, accuracy report, baselines
+├── vectors/           committed test vectors (imagine / observe / directed) and their hashes
+├── cgra/              C kernels, the gru architecture, custom ops, CGRA-ME patch, mapping driver
+├── rtl/               gru_block controller and scratchpad; generated/<array>/ holds CGRA-ME's Verilog
+├── tb/                cocotb testbenches (Verilator): CGRA-ME smoke test, custom ops, mapped kernels, gru_block
+├── eval/              analytical model, cycle counts, synthesis (Yosys + Nangate45), plots
+├── explore/dynhid0/   Step 7: the dynhid0 kernels, mapping sweep and composed block step
+├── results/           every reported number, machine-written, one folder per step
+├── scripts/           environment, container runner, setup, reproduction, slide and write-up generators
+├── docker/            the hardware-toolchain image
+├── third_party/       DreamerV3, a git submodule pinned to e01491f (unmodified)
+└── docs/              slides, concise and full write-ups, specification
+```
 
-## Doing further work
+## Limitations
 
-### Ground rules the existing checks rely on
-- **`results/` is machine-written.** Change the script that writes a file and rerun it; never edit a result by hand. Every number in `docs/WRITEUP.md` must cite its `results/` file, and `scripts/check_writeup.py` (in `make verify-step6`) enforces it.
-- **Generated files:** don't edit them; edit their source and regenerate.
+These are covered in full under Known limitations in `docs/WRITEUP.md`.
+- **Configuration loading** through CGRA-ME's 1-bit scan chain dominates every block step.
+- **The MAC PEs go unused for multiply-adds.** CGRA-ME's mapper never schedules the fused multiply-add, so the MAC PEs compute addresses.
+- **Memories are idealized.** Areas are standard cells only, timing is a per-module bound, and power is not measured.
+- **Only the size1m model (64-wide blocks)** is mapped and simulated; the larger size12m preset is modelled analytically.
+- **The `dynhid0` exploration** has no golden model and is not integrated into `gru_block`.
 
-  | Generated file | Source | Regenerate with |
-  | --- | --- | --- |
-  | `golden/params.py`, `rtl/gru_params_pkg.sv`, `cgra/kernels/gru_params.h` | `params/gru_params.yaml` | `params/gen_params.py` |
-  | `rtl/generated/` | the mappings | `rtl/gen_rtl.py` |
-  | `cgra/ops/wmcgra_ops.inc` | the custom ops | `cgra/ops/gen_ops.py` |
-  | `cgra/sched/gru_supported_ops.dot` | CGRA-ME's HyCUBE model | `cgra/ops/gen_sched.py` |
-  | `docs/slides.html`, `docs/WRITEUP_CONCISE.md` | `results/` | `make slides writeup-concise` |
-
-  Each generator has a `--check` mode, which the verify targets use.
-- **Before merging:** run the verify targets of every step you touched and of the steps downstream of it, then `make verify-step6`. Check targets compare regenerated outputs with the committed ones, so a change that alters a result must commit the regenerated files too.
-- **Mappings are deterministic** (ClusteredMapper with a fixed seed, `cgra/mappings.yaml`). On the same platform a regeneration reproduces the committed mapping exactly. On macOS arm64, CGRA-ME can choose differently, so regeneration checks may report differences (see Troubleshooting in `docs/WRITEUP.md`).
-
-### Common changes
-- **A number format, the block size or the memory map:**
-  1. Edit `params/gru_params.yaml`.
-  2. Run `params/gen_params.py`, then `make verify-step1`.
-  3. Then follow the effect downstream: kernels, mappings, RTL, regression.
-  - The MAC kernels assume B = 64 (they `#error` otherwise).
-- **A C kernel (new or changed):**
-  1. Write it in `cgra/kernels/<name>/<name>.c` with the macros of `gru_kernel.h`, keeping to CGRA-ME's rules (below).
-  2. Add it to `cgra/kernels/native_test.c` and check it with `scripts/hw.sh python3 cgra/native_check.py`.
-  3. Add its jobs and schedule entries to `cgra/mappings.yaml`, its inputs and drain address to `cgra/schedule.py`, and its testbench case to `tb/cgra_kernel/run_tb.py`.
-  4. Map it with `cgra/map.py --only …`.
-  5. Then regenerate the RTL (`rtl/gen_rtl.py`) and rerun Steps 4–5.
-  - `gen_rtl.py` checks that no kernel's drain-tail stores clobber data a later kernel reads.
-- **The specialized architecture:**
-  1. Edit `cgra/archs/GruArch.cpp`. For new custom ops, also edit `cgra/ops/gen_ops.py`, `cgra/lower_ops.py` and the marker macros in `cgra/kernels/gru_kernel.h`, then regenerate with `gen_ops.py` and `gen_sched.py`.
-  2. Run `make setup-cgrame`, then `scripts/hw.sh python3 tb/ops/check_ops.py`, then re-map (`make verify-step3`).
-- **A different II, mapper or array size:** add a job to `cgra/attempts.yaml` (reported, not required) or to `cgra/mappings.yaml` (required to map and pass). Mapper options must be prefixed `<Mapper>.` or CGRA-ME silently ignores them; `map.py` does this for you.
-- **New training run or vectors:** `workload/train.sh LOGDIR …`, then `workload/generate_step2.sh LOGDIR`, or `make reproduce-full` for everything. Either replaces the committed results, so `docs/WRITEUP.md`'s numbers then need updating.
-
-### CGRA-ME rules the kernels follow
-Found in Step 0 (`results/step0/cgrame_capabilities.md`):
-- **One innermost loop per kernel:** no nested loops, branches, selects or signed compares, so saturation, min and max are branch-free (`MIN_C`, `MAX_C`, `SAT16`).
-- **Recurrences:** loop-carried values must be a single add feeding itself, which is why the MAC keeps running sums instead of resetting accumulators.
-- **No trip count:** the pipeline fill repeats the first iteration and reads address 0, so every kernel starts with a dummy iteration, writes past its end land in padded regions, and the controller stops a run at its first store into padding.
-- **Constants:** write `v + (-c)`, never `v - c`.
-- **Scheduler limits:** ClusteredMapper isn't resource-aware, so keep a kernel's simultaneous loads within the array's memory ports. `gru` needs `cluster=false`.
-- **32-bit rounding:** the generic kernels round the accumulator with a 32-bit add. `golden/npz2hex.py` refuses vectors whose accumulators would wrap.
-
-### Where the open problems are
-From `docs/WRITEUP.md`, Known limitations and Future work:
-- **Configuration loading** is most of every block step (`results/step5/cycles.md`). Fixes include a wider configuration port, double-buffered bitstreams, or running each kernel over all 8 blocks before switching.
-- **The MAC PEs are under-used:** ClusteredMapper places the x·W multiplies on ALUs and doesn't seek out the fused multiply-add (`results/step3/placement.md`). A mapper or DFG change could use them.
-- **Address arithmetic:** most of each MAC iteration's operations compute addresses. Hardware address generation or unrolling across columns would raise the multiply-adds per cycle.
-- **Physical design:** place and route with real SRAM would give a real clock period and energy. Today the memories are idealized, timing is a per-module bound, and power isn't measured.
-- **The larger size12m preset** is only modelled analytically.
+## Third-party software
+- **[CGRA-ME 2.0.1](http://cgra-me.ece.utoronto.ca/):** mapper, architecture generators and Verilog generation. It is not redistributed; `cgra/cgra-me.patch` holds our changes.
+- **[DreamerV3](https://github.com/danijar/dreamerv3):** included as a submodule at commit `e01491f`, unmodified.
+- **Nangate45 Open Cell Library:** downloaded at setup from OpenROAD-flow-scripts, pinned and checksummed.

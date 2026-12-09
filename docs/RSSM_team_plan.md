@@ -1,7 +1,7 @@
 # RSSM GRU Step on CGRA: Kernel Spec and Implementation Plan
 
 Spec version: 2026-11-02. Adapted from the team's shared plan doc for implementation by Claude Code.
-`prompt.md` defines the process (plan mode, permissions, one PR per step). This file defines **what** to build and **how each step is verified**.
+This file defines **what** to build and **how each step is verified**.
 Approved changes since the original version are listed in §10 (Change log).
 
 **Goal:** accelerate one forward step of the block-GRU inside DreamerV3's RSSM sequence model on a CGRA. Compare a generic CGRA against a workload-specialized one, and verify the RTL bit for bit against a golden model driven by real DreamerV3 data.
@@ -83,7 +83,7 @@ h_{t-1} (all 8 blocks), z_{t-1}, a_{t-1}
   ◀──────────────────────────────── new h_k (joins the full h for the next step) ──────────────────┘
 ```
 
-**Outside the kernel** (host, float32): `dynin0/1/2`, `dynhid0` and its RMSNorm (a cross-block reduction), the dynamics predictor, categorical sampling, and the encoder. Moving `dynhid0` onto the array is a stretch goal only.
+**Outside the kernel** (host, float32): `dynin0/1/2`, `dynhid0` and its RMSNorm (a cross-block reduction), the dynamics predictor, categorical sampling, and the encoder. Moving `dynhid0` onto the array is a stretch goal only. Step 7 explores how its kernels would map, without a golden model or RTL integration (change 15).
 
 **Code facts that matter for a faithful port** (verify against the pinned commit):
 
@@ -195,11 +195,10 @@ The project must also run on Linux machines (change 2, §10). It is split into t
 - **Hardware container without Docker** (as on the cluster used for the results): rootless podman builds the image from the same `docker/Dockerfile`, and Singularity/Apptainer runs it (`WMCGRA_HW_RUNNER=singularity`, `scripts/cluster_env.sh`).
 - **HDL tools:** Verilator, Yosys, Icarus Verilog, LLVM 14 and CMake in the `wmcgra-hw` container; cocotb from pip inside it.
 - **CGRA-ME 2.0.1** is at `../cgra-me-release-v2.0.1` next to the repo by default (`$CGRA_ME_ROOT`, read-only). `scripts/setup_cgrame.sh` copies it into `$WMCGRA_ARTIFACTS/cgra-me-<arch>`, applies `cgra/cgra-me.patch`, and builds it inside the container.
-- Ask before installing anything (see `prompt.md`).
 
 ## 5. Repository layout and conventions
 
-Suggested layout; adapt if there is a good reason and say why in the PR.
+The layout planned at the start; `README.md` shows the repository as built.
 
 ```
 world-model-cgra/
@@ -226,14 +225,14 @@ world-model-cgra/
 
 - **Not in git:** `.venv/`, the DreamerV3 logdir and checkpoints, and CGRA-ME builds. Keep them under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`) and record their SHA256 in `vectors/MANIFEST.md`.
 - **In git:** the curated vector set (at most 25 MB in total), `params/size1m_core_params.npz`, generated hex files, and all results. Later steps must verify without the checkpoint.
-- **Independence:** `make verify-stepN` passes from a fresh clone of `Chris` after `make setup`, using only committed inputs and CGRA-ME at `$CGRA_ME_ROOT`. No verify target retrains DreamerV3. A running Docker engine is required (on Lighthouse: Singularity and podman, change 7).
+- **Independence:** `make verify-stepN` passes from a fresh clone of the repository after `make setup`, using only committed inputs and CGRA-ME at `$CGRA_ME_ROOT`. No verify target retrains DreamerV3. A running Docker engine is required, or Singularity/Apptainer and podman on machines without Docker (change 7).
 - **Determinism:** fixed seeds everywhere, including the simulated-annealing mappers.
 
 ---
 
 ## 6. Steps
 
-Each step is one PR into `Chris` and has its own `make verify-stepN`.
+Each step has its own `make verify-stepN`.
 
 | Step | Name | Builds on | Team-doc equivalent |
 | --- | --- | --- | --- |
@@ -244,6 +243,7 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 | 4 | RTL integration | 0–3 | Step 3, RTL half |
 | 5 | Verification and evaluation | 0–4 | Step 4 |
 | 6 | Write-up and one-command reproduction | 0–5 | (new) |
+| 7 | Theoretical exploration: `dynhid0` on the same arrays (change 15) | 3, 5 | (new) |
 
 ### Step 0: Environment, scaffolding, toolchain proof
 
@@ -263,7 +263,6 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - A DreamerV3 smoke run exits 0 in under 10 minutes: `--configs dmc_proprio debug --jax.platform cpu --jax.compute_dtype float32` with a small `--run.steps`.
 - The CGRA-ME example maps successfully, and its testbench passes if supported. CGRA-ME's `--gen-testbench` emits only a bitstream configurator, so the check is a cocotb harness that loads the generated bitstream through it and checks the array's output bit for bit (change 4, §10).
 
-**PR title:** `Step 0: Environment, scaffolding, toolchain proof`
 
 ### Step 1: Golden model and numerics
 
@@ -285,7 +284,6 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - `npz2hex` round-trips a synthetic `.npz` to the same integers in address-map order.
 - The generated parameter files are up to date.
 
-**PR title:** `Step 1: Golden model and numerics`
 
 ### Step 2: Workload, vectors, accuracy report, baselines
 
@@ -313,7 +311,6 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - The accuracy targets are met.
 - The baseline script runs. Its numbers are reported, not asserted.
 
-**PR title:** `Step 2: Workload, vectors, accuracy report, baselines`
 
 ### Step 3: CGRA kernels and mapping (CGRA-ME)
 
@@ -340,7 +337,6 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - CGRA-ME's generated testbenches pass, where supported.
 - A regenerated `mapping.csv` matches the committed one, ignoring mapping time.
 
-**PR title:** `Step 3: CGRA kernels and mapping`
 
 ### Step 4: RTL integration
 
@@ -359,7 +355,6 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - `verilator --lint-only -Wall` is clean for both arrays, with any waivers listed and justified.
 - A cocotb smoke test (one directed vector, one step, block 0) is bit-exact on both arrays.
 
-**PR title:** `Step 4: RTL integration`
 
 ### Step 5: Verification and evaluation
 
@@ -380,7 +375,6 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
 - The synthesis area reproduces with the same tool versions.
 - The plots regenerate.
 
-**PR title:** `Step 5: Verification and evaluation`
 
 ### Step 6: Write-up and one-command reproduction
 
@@ -389,14 +383,29 @@ Each step is one PR into `Chris` and has its own `make verify-stepN`.
   - a section per step (purpose, files, how it works, results citing `results/` files, rerun commands with expected runtime and output, pass criteria, deviations);
   - known limitations;
   - macOS troubleshooting.
-- Add the reproduction script: `scripts/reproduce.sh --fast` (setup check, then `verify-step0` … `verify-step5` from committed inputs) and `--full` (also retrains and regenerates the vectors; long, so it asks first).
+- Add the reproduction script: `scripts/reproduce.sh --fast` (setup check, then `verify-step0` … `verify-step5` from committed inputs; since change 15 also `verify-step7`) and `--full` (also retrains and regenerates the vectors; long, so it asks first).
 
 **Verify, `make verify-step6` passes when:**
 
-- In a fresh clone of `Chris`, `make reproduce-fast` passes end to end.
+- In a fresh clone of the repository, `make reproduce-fast` passes end to end.
 - Every number in `WRITEUP.md` links to a file in `results/`.
 
-**PR title:** `Step 6: Write-up and one-command reproduction`
+
+### Step 7: Theoretical exploration: `dynhid0` on the same arrays *(added, change 15)*
+
+**Goal:** show that the design is not limited to the GRU. Map the sequence model's next kernel, one block of `dynhid0` (256 inputs → 64 outputs, then RMSNorm and SiLU; §2), on the three arrays exactly as Step 4 generates them, and estimate one block step.
+
+- Kernels in the C that CGRA-ME maps (`explore/dynhid0/kernels/`): a dense kernel with U outputs per run, a pre-activation kernel that also returns the sums RMSNorm needs, and a normalize + SiLU kernel.
+- Every job of `explore/dynhid0/jobs.yaml` is mapped with ClusteredMapper; a failed or timed-out job is a reported result. Every mapping is simulated on the RTL CGRA-ME generates for it, against the same C compiled natively, on random operands.
+- The block step's cycles are composed from those runs in Step 5's accounting.
+- Out of scope, by design: a fixed-point golden model of the layer, real-data vectors, the cross-block reduction, and an RTL run through `gru_block`. The frozen decisions of §3 do not apply to it.
+
+**Verify, `make verify-step7` passes when:**
+
+- `explore/dynhid0/kernels/wm_mac*.c` are what `gen_mac.py` writes.
+- Every committed mapped row maps again at its II, and its RTL test gives the committed result (map time ignored).
+- The composed block step reproduces `results/step7/dynhid0_step.{json,md}` from the mappings and the Step 5 results.
+
 
 ---
 
@@ -445,3 +454,4 @@ Changes approved by the user, with the PR that applied them.
 | 12 | 2026-11-03 | Kernel split per array: the generic arrays run the micro-kernels `gru_mac1` ×3, `gru_pre` ×3, `gru_act` ×3, `gru_rc`, `gru_blend`; the specialized array runs `gru_mac` (three accumulators), `gru_gate_r` and `gru_gate_h` with the custom ops (instead of the example `gru_mac` + `gru_gate`). | The whole gate maps on neither kind of array, and the 3-accumulator MAC not on HyCUBE 4×4 (`results/step3/attempts.md`); every split is bit-exact natively (approved in the Step 3 review). | Step 3 (PR #4) |
 | 13 | 2026-11-03 | `results/step3/mapping.csv` lists ClusteredMapper rows only; the ILP mappers' results are reported in `results/step3/attempts_ilp.md`. | ILPHeuristicMapper's outcome is not reproducible run to run, and `make verify-step3` checks that the regenerated CSV matches (approved in the Step 3 review: keep the build stable). | Step 3 (PR #4) |
 | 14 | 2026-11-03 | Kernel testbench definition (extends change 4): CGRA-ME's don't-care configuration bits are 0; the memory accepts writes only while the array is enabled (memory-port write requests are configuration bits and toggle while a bitstream shifts in); in simulation, CGRA-ME's configuration cells output 0 while the array is in reset (intermediate scan-chain states close crossbar rings that never settle in zero-delay simulation). The same rules hold for the Step 4 RTL. | Needed to simulate CGRA-ME's generated RTL faithfully (approved in the Step 3 review). | Step 3 (PR #4) |
+| 15 | 2026-12-07 | Step 7 is added: a theoretical exploration of `dynhid0` on the three arrays as built (per-kernel CGRA-ME mapping and RTL simulation against the native C; composed block-step cycles). It is not held to the kernel's criteria (no golden model, no real-data vectors, no RTL integration). `make reproduce-fast` runs `verify-step7` after `verify-step5`, and `make reproduce-full` re-runs every Step 7 job. | To show the design's potential beyond the GRU kernel; from Jiyoon Han's `dynhid0-mapping` branch (user request). | Step 7 |

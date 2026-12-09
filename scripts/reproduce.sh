@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # One-command reproduction (spec §6 Step 6). Run from the repo root after `make setup`.
 #
-#   scripts/reproduce.sh --fast   setup check, then make verify-step0 ... verify-step5: every check
-#                                 from committed inputs, no training and no network. Per-step exit
-#                                 codes and wall times go to results/step6/reproduce_fast.{json,md}.
+#   scripts/reproduce.sh --fast   setup check, then make verify-step0 ... verify-step5 and verify-step7
+#                                 (the dynhid0 exploration): every check from committed inputs, no
+#                                 training and no network. Per-step exit codes and wall times go to
+#                                 results/step6/reproduce_fast.{json,md}.
 #   scripts/reproduce.sh --full   retrain DreamerV3, regenerate the vectors and every result of
-#                                 Steps 2-5 from the new checkpoint, then --fast. Hours on one GPU
+#                                 Steps 2-5 and 7 from the new checkpoint, then --fast. Hours on one GPU
 #                                 (results/step2/train_trial.md); it asks first. The regenerated
 #                                 files replace the committed ones, so the numbers in
 #                                 docs/WRITEUP.md no longer apply until it is updated.
@@ -63,7 +64,7 @@ fast() {
   mkdir -p results/step6
   [ "$dry" = 1 ] || printf 'step\texit_code\twall_s\n' > "$log"
   local failed=0
-  for s in 0 1 2 3 4 5; do
+  for s in 0 1 2 3 4 5 7; do
     local extra=()
     [ "$s" = 4 ] && extra=(GEN_RTL_CHECK_ARGS=--reuse-work)
     local t0 rc=0
@@ -114,6 +115,10 @@ EOF
   run "$PY" eval/cycles.py
   run "$HW" python3 eval/synth.py
   run "$PY" eval/plots.py
+  # Step 7: the dynhid0 exploration (every job of explore/dynhid0/jobs.yaml), then its composed step,
+  # which reads the Step 5 results above.
+  run "$HW" python3 explore/dynhid0/explore.py
+  run "$PY" explore/dynhid0/compose.py
   # The team summaries quote the results above.
   run "$PY" scripts/make_slides.py
   run "$PY" scripts/make_writeup_concise.py

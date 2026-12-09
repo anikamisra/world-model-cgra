@@ -1,4 +1,4 @@
-"""Write docs/slides.html: a short slide deck that walks a team through each step of the project.
+"""Write docs/slides.html: a short slide deck that walks through each step of the project.
 
 Usage (repo root): python3 scripts/make_slides.py [--check]
 Every number on the slides is read from the committed results/ files (and rtl/generated/<arch>/
@@ -67,6 +67,7 @@ def load():
   d['range'] = js('step2/range_summary.json')
   d['place'] = js('step3/placement.json')
   d['attempts'] = list(csv.DictReader(open(RES / 'step3' / 'attempts.csv')))
+  d['dh0'] = js('step7/dynhid0_step.json')
   return d
 
 
@@ -430,6 +431,42 @@ def flow_slide(m, arch, kernel, title, notes, sources):
   return slide('Step 3 · Placement', title, body, sources)
 
 
+def plan_cards():
+  """The seven project steps as a strip of cards."""
+  steps = [('0', 'Toolchain', 'containers, CGRA-ME smoke test'), ('1', 'Golden model', 'bit-accurate fixed point'),
+           ('2', 'Workload', 'trained agent, test vectors'), ('3', 'Kernels + mapping', 'C for CGRA-ME, custom array'),
+           ('4', 'RTL', 'gru_block around the array'), ('5', 'Evaluation', 'regression, cycles, synthesis'),
+           ('6', 'Reproduction', 'write-up, one command')]
+  return ''.join(f'<div class="step"><div class="num">{s}</div><div class="t">{t}</div><div class="d">{dd}</div></div>'
+                 for s, t, dd in steps)
+
+
+def arch_compare_body(m):
+  """HyCUBE 4x4 and gru 4x4 side by side: array drawings and facts."""
+  F = m['facts']
+  h4, g4, h8f = F['hycube4'], F['gru4'], F['hycube8']
+  return f'''
+<div class="cmp2">
+<div class="archcol"><div class="subhead">HyCUBE 4×4 (CGRA-ME's built-in, unmodified)</div>
+<div class="archrow">{array_grid('hycube')}
+<ul class="tiny">
+<li>{h4['pes']} identical PEs: an ALU (add, sub, mul, logic, shifts, compare), registers, and a crossbar to the N, E, S and W neighbours.</li>
+<li>{h4['mem']} memory ports, left column only; {h4['io']} IO pins.</li>
+<li>s + x·w takes two ALU operations; tanh and sigmoid take many, plus two table loads.</li>
+<li>Our step: <b>{h4['runs']} kernel runs, {h4['loads']} configuration loads</b>, {h4['contexts']} contexts.</li>
+</ul></div></div>
+<div class="archcol"><div class="subhead"><code>gru</code> 4×4 (ours: <code>cgra/archs/GruArch.cpp</code>)</div>
+<div class="archrow">{array_grid('gru')}
+<ul class="tiny">
+<li>The same PEs and crossbar, plus <b>MAC PEs</b> (left): a multiplier feeds the ALU, so one PE can compute s + x·w per cycle.</li>
+<li><b>ACT PEs</b> (right): <code>act16</code> is tanh or sigmoid (table in a ROM), <code>rsat16</code> rounds, shifts and saturates; one operation each.</li>
+<li>{g4['mem']} memory ports, both sides of every row; {g4['io']} IO pins.</li>
+<li>Our step: <b>{g4['runs']} kernel runs, {g4['loads']} configuration loads</b>, {g4['contexts']} contexts.</li>
+</ul></div></div>
+</div>
+<p class="caption2">Both go through the same CGRA-ME flow (mapper, Verilog, bitstreams). HyCUBE 8×8 is the 4×4 design scaled up: {h8f['pes']} PEs, {h8f['mem']} memory ports, {h8f['io']} IO pins.</p>'''
+
+
 def compare_rows(m):
   """Rows of the gru 4x4 vs HyCUBE 4x4 / 8x8 comparison: ('section', title) or
   (label, [text per array], index of the best value or None, 'lower' | 'higher' | None)."""
@@ -561,12 +598,7 @@ def slides(d):
 </div>''', ['docs/RSSM_team_plan.md §2–3']))
 
   # plan
-  steps = [('0', 'Toolchain', 'containers, CGRA-ME smoke test'), ('1', 'Golden model', 'bit-accurate fixed point'),
-           ('2', 'Workload', 'trained agent, test vectors'), ('3', 'Kernels + mapping', 'C for CGRA-ME, custom array'),
-           ('4', 'RTL', 'gru_block around the array'), ('5', 'Evaluation', 'regression, cycles, synthesis'),
-           ('6', 'Reproduction', 'write-up, one command')]
-  cards = ''.join(f'<div class="step"><div class="num">{s}</div><div class="t">{t}</div><div class="d">{dd}</div></div>'
-                  for s, t, dd in steps)
+  cards = plan_cards()
   S.append(slide('How we built it', 'Six steps, each a reviewed PR with its own check', f'''
 <div class="steps">{cards}</div>
 <ul class="spaced">
@@ -692,27 +724,7 @@ def slides(d):
                    ['cgra/kernels/', 'cgra/schedule.py', 'params/gru_params.yaml', 'rtl/generated/<arch>/manifest.json']))
 
   # step 3: the two 4x4 architectures side by side
-  h4, g4, h8f = F['hycube4'], F['gru4'], F['hycube8']
-  S.append(slide('Step 3 · Architectures', 'HyCUBE 4×4 vs <code>gru</code> 4×4: same size, different PEs', f'''
-<div class="cmp2">
-<div class="archcol"><div class="subhead">HyCUBE 4×4 (CGRA-ME's built-in, unmodified)</div>
-<div class="archrow">{array_grid('hycube')}
-<ul class="tiny">
-<li>{h4['pes']} identical PEs: an ALU (add, sub, mul, logic, shifts, compare), registers, and a crossbar to the N, E, S and W neighbours.</li>
-<li>{h4['mem']} memory ports, left column only; {h4['io']} IO pins.</li>
-<li>s + x·w takes two ALU operations; tanh and sigmoid take many, plus two table loads.</li>
-<li>Our step: <b>{h4['runs']} kernel runs, {h4['loads']} configuration loads</b>, {h4['contexts']} contexts.</li>
-</ul></div></div>
-<div class="archcol"><div class="subhead"><code>gru</code> 4×4 (ours: <code>cgra/archs/GruArch.cpp</code>)</div>
-<div class="archrow">{array_grid('gru')}
-<ul class="tiny">
-<li>The same PEs and crossbar, plus <b>MAC PEs</b> (left): a multiplier feeds the ALU, so one PE can compute s + x·w per cycle.</li>
-<li><b>ACT PEs</b> (right): <code>act16</code> is tanh or sigmoid (table in a ROM), <code>rsat16</code> rounds, shifts and saturates; one operation each.</li>
-<li>{g4['mem']} memory ports, both sides of every row; {g4['io']} IO pins.</li>
-<li>Our step: <b>{g4['runs']} kernel runs, {g4['loads']} configuration loads</b>, {g4['contexts']} contexts.</li>
-</ul></div></div>
-</div>
-<p class="caption2">Both go through the same CGRA-ME flow (mapper, Verilog, bitstreams). HyCUBE 8×8 is the 4×4 design scaled up: {h8f['pes']} PEs, {h8f['mem']} memory ports, {h8f['io']} IO pins.</p>''',
+  S.append(slide('Step 3 · Architectures', 'HyCUBE 4×4 vs <code>gru</code> 4×4: same size, different PEs', arch_compare_body(m),
                    ['cgra/archs/GruArch.cpp', 'rtl/generated/<arch>/manifest.json']))
 
   # the kernel's dataflow
@@ -815,7 +827,7 @@ def slides(d):
   S.append(slide('Step 6 · Reproduction and audit', 'One command re-checks everything', f'''
 <div class="cols">
 <ul>
-<li><code>make reproduce-fast</code>: setup check, then <code>verify-step0</code> … <code>verify-step5</code> from committed inputs, {d['rep']['total_wall_s']:,} s; <code>make verify-step6</code> runs it in a fresh clone.</li>
+<li><code>make reproduce-fast</code>: setup check, then <code>verify-step0</code> … <code>verify-step5</code> and <code>verify-step7</code> from committed inputs, {d['rep']['total_wall_s']:,} s; <code>make verify-step6</code> runs it in a fresh clone.</li>
 <li>A script checks that every result number in the write-up cites its <code>results/</code> file.</li>
 </ul>
 <div>
@@ -1065,16 +1077,17 @@ JS = """
 """
 
 
-def render(d):
-  body = '\n'.join(slides(d))
+def render_deck(sections, title, generator, extra_css=''):
+  """The self-contained HTML page around a list of <section class="slide"> strings."""
+  body = '\n'.join(sections)
   return f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>world-model-cgra: DreamerV3's GRU step on CGRAs</title>
-<!-- Generated by scripts/make_slides.py from results/ (do not edit; run: make slides). -->
-<style>{CSS}</style>
+<title>{html.escape(title, quote=False)}</title>
+<!-- Generated by {generator} from results/ (do not edit; run: make slides). -->
+<style>{CSS}{extra_css}</style>
 </head>
 <body>
 <main class="deck">
@@ -1085,6 +1098,10 @@ def render(d):
 </body>
 </html>
 '''
+
+
+def render(d):
+  return render_deck(slides(d), "world-model-cgra: DreamerV3's GRU step on CGRAs", 'scripts/make_slides.py')
 
 
 def main():

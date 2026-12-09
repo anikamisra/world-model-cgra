@@ -8,8 +8,8 @@ SHELL := bash
 PY := $(or $(WMCGRA_VENV),.venv)/bin/python
 HW := scripts/hw.sh
 
-.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 _verify-step5 _verify-step6 submodules setup-python setup-hw setup-cgrame setup-pdk check-env test \
-        verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 \
+.PHONY: setup _setup _verify-step0 _verify-step1 _verify-step2 _verify-step3 _verify-step4 _verify-step5 _verify-step6 _verify-step7 submodules setup-python setup-hw setup-cgrame setup-pdk check-env test \
+        verify-step0 verify-step1 verify-step2 verify-step3 verify-step4 verify-step5 verify-step6 verify-step7 \
         reproduce-fast reproduce-full slides writeup-concise summaries-check
 
 # Wall times of setup and verify targets are recorded in results/stepN/runtime.json.
@@ -145,16 +145,30 @@ _verify-step6:
 	$(PY) scripts/check_writeup.py
 	@echo "verify-step6: PASS"
 
-# ---- Team summaries, generated from results/ (every number is read from its results/ file) ----
-slides:            # docs/slides.html: the slide deck (open in a browser)
+# ---- Step 7: theoretical exploration, dyn/dynhid0 on the same arrays (needs make setup-cgrame) ----
+# The layer in front of the GRU mapped on main's three arrays as built, each mapping simulated on its
+# generated RTL against the native C (no golden model, no RTL run of the step: docs/WRITEUP.md, Step 7).
+verify-step7:
+	$(TIMEIT) results/step7/runtime.json verify-step7 -- $(MAKE) --no-print-directory _verify-step7
+
+_verify-step7:
+	$(PY) explore/dynhid0/kernels/gen_mac.py --check
+	@# Every committed mapped row maps again, at its II, and its RTL test gives the committed result.
+	$(HW) python3 explore/dynhid0/explore.py --check
+	@# The composed block step is what those mappings and main's Step 5 results give.
+	$(PY) explore/dynhid0/compose.py --check
+	@echo "verify-step7: PASS"
+
+# ---- Summaries, generated from results/ (every number is read from its results/ file) ----
+slides:            # docs/slides.html: the slide deck
 	$(PY) scripts/make_slides.py
 writeup-concise:   # docs/WRITEUP_CONCISE.md: each step and its results, briefly
 	$(PY) scripts/make_writeup_concise.py
-summaries-check:   # both are what the committed results produce
+summaries-check:   # the deck and the concise write-up are what the committed results produce
 	$(PY) scripts/make_slides.py --check
 	$(PY) scripts/make_writeup_concise.py --check
 
-# Setup check, then verify-step0 ... verify-step5 (committed inputs; no training, no network).
+# Setup check, then verify-step0 ... verify-step5 and verify-step7 (committed inputs; no training, no network).
 reproduce-fast:
 	scripts/reproduce.sh --fast
 

@@ -5,15 +5,69 @@
 # 1. Copy the pristine, read-only source (/cgra-me-src = $CGRA_ME_ROOT) to the artifacts
 #    volume ($CGRAME_BUILD, default /artifacts/cgra-me-<arch>). The original is never modified.
 # 2. Apply cgra/cgra-me.patch and copy in cgra/archs/*, cgra/sched/* and cgra/ops/wmcgra_ops.inc.
-# 3. Configure with CMake (LLVM 14, Gurobi) and build with make. Rebuilds are incremental.
+# 3. Configure with CMake (LLVM 14, Gurobi) and build with make.
+#
+# Up to date: the build records a fingerprint of everything it was built from (the CGRA-ME source
+# tree, our patch and added files, this script, the compiler and CMake versions) in
+# $DST/.wmcgra-build-stamp. If the fingerprint matches and cgrame exists, nothing is copied or
+# rebuilt, so `make setup` is quick the second time. Re-applying the patch would otherwise touch
+# headers that most of CGRA-ME includes and force a near-full recompile. Delete the stamp file to
+# force a rebuild.
+#
+# Parallel jobs: JOBS (passed through scripts/hw.sh), default min(CPUs, memory limit / 3 GB), where
+# the memory limit is the smaller of MemAvailable and any cgroup limit on this process (a login
+# node's per-user limit, a SLURM job's --mem). Each C++ compile of CGRA-ME can take a few GB.
 set -euo pipefail
 SRC=/cgra-me-src
 DST="${CGRAME_BUILD:-/artifacts/cgra-me-$(uname -m)}"
 REPO=/work
-JOBS="${JOBS:-$(nproc)}"
+STAMP="$DST/.wmcgra-build-stamp"
+
+# Memory this process may use, in kB: MemAvailable, lowered by any cgroup (v2 or v1) limit above it.
+mem_limit_kb() {
+  local kb lim path f line
+  kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+  while IFS=: read -r _ ctrl path; do
+    if [ -z "$ctrl" ]; then f=memory.max; ctrl_dir=/sys/fs/cgroup                 # cgroup v2
+    elif [[ ",$ctrl," == *,memory,* ]]; then f=memory.limit_in_bytes; ctrl_dir=/sys/fs/cgroup/memory  # v1
+    else continue; fi
+    while [ -n "$path" ]; do
+      if [ -r "$ctrl_dir$path/$f" ]; then
+        lim=$(cat "$ctrl_dir$path/$f" 2>/dev/null || echo max)
+        if [[ "$lim" =~ ^[0-9]+$ ]] && [ $((lim / 1024)) -lt "$kb" ]; then kb=$((lim / 1024)); fi
+      fi
+      [ "$path" = / ] && break
+      path=$(dirname "$path")
+    done
+  done < /proc/self/cgroup
+  echo "$kb"
+}
+
+default_jobs() {
+  local cpus by_mem
+  cpus=$(nproc)
+  by_mem=$(( $(mem_limit_kb) / (3 * 1024 * 1024) ))
+  [ "$by_mem" -ge 1 ] || by_mem=1
+  echo $(( cpus < by_mem ? cpus : by_mem ))
+}
+
+# Everything the build depends on, as one hash.
+fingerprint() {
+  {
+    (cd "$SRC" && find . -type f -printf '%P %s %T@\n' | LC_ALL=C sort)
+    cat "$REPO/cgra/cgra-me.patch" "$REPO"/cgra/archs/* "$REPO"/cgra/sched/* "$REPO/cgra/ops/wmcgra_ops.inc" "$0"
+    g++ --version 2>&1 | sed -n 1p; cmake --version 2>&1 | sed -n 1p
+  } | sha256sum | cut -d' ' -f1
+}
 
 [ -f "$SRC/CMakeLists.txt" ] || { echo "ERROR: CGRA-ME source not mounted at $SRC (set CGRA_ME_ROOT)"; exit 1; }
 mkdir -p "$DST"
+want=$(fingerprint)
+if [ -x "$DST/build/bin/cgrame" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
+  echo "CGRA-ME build in $DST is up to date (delete $STAMP to force a rebuild)"
+  exit 0
+fi
+rm -f "$STAMP"
 
 # --checksum restores any file our patch touched last time; build outputs are kept.
 rsync -a --checksum --exclude /build/ "$SRC/" "$DST/"
@@ -31,7 +85,10 @@ cmake -S "$DST" -B "$DST/build" \
   -DCGRAME_CXX_FLAGS= \
   > "$DST/cmake_configure.log"
 grep -E "Gurobi|LLVM config|GUROBI" "$DST/cmake_configure.log" || true
+JOBS="${JOBS:-$(default_jobs)}"
+echo "building CGRA-ME with make -j$JOBS (log: $DST/build.log; set JOBS to override)"
 make -C "$DST/build" -j"$JOBS" all > "$DST/build.log" 2>&1 || { tail -40 "$DST/build.log"; exit 1; }
+echo "$want" > "$STAMP"
 
 echo "CGRA-ME built in $DST"
 ls "$DST/build/bin" "$DST/build/lib"

@@ -91,6 +91,7 @@ git clone --recurse-submodules https://github.com/anikamisra/world-model-cgra.gi
 cd world-model-cgra
 make setup     # Python venv, DreamerV3 submodule, hardware image, CGRA-ME build, Nangate45 library
 ```
+The first `make setup` builds the hardware image and compiles CGRA-ME, which takes a while. Each parallel compile job needs a few GB of memory, so setup picks the job count from the CPUs and the memory limit it detects; set `JOBS` to override it. Running `make setup` again is quick: CGRA-ME is rebuilt only when its source, our patch or the compiler changes.
 
 **Linux without Docker:** source the environment file first, in every shell. It keeps the venv, artifacts and caches under `$WMCGRA_SCRATCH` and runs the hardware image with Singularity.
 ```sh
@@ -98,6 +99,10 @@ export WMCGRA_SCRATCH=/path/to/large/scratch/wmcgra
 export WMCGRA_CONTAINER_MODULE=singularity    # only if the runtime is an environment module
 source scripts/cluster_env.sh
 make setup
+```
+**On a shared cluster, run `make setup` and the `verify` / `reproduce` targets inside a compute-node job, not on a login node.** Login nodes usually cap each user's memory at a few GB, so even setup there would be very slow. A job with 16 CPUs and 64 GB is enough for every step; only retraining DreamerV3 also needs a GPU. On SLURM, for example, from the repository folder after the exports above (add your own account and partition):
+```sh
+sbatch --cpus-per-task=16 --mem=64G --time=01:00:00 --wrap "source scripts/cluster_env.sh && make setup"
 ```
 
 ### Run
@@ -108,6 +113,42 @@ This runs a setup check and then every step's check in order (`verify-step0` …
 - remaps every kernel;
 - reruns the RTL regression on every vector file;
 - resynthesizes the arrays, requiring the cycle counts and areas to be byte-identical.
+
+
+### Checking the results
+Every check regenerates its step's results from committed inputs.
+- **Compared without writing:** the mapping, RTL and Step 7 checks compare what they regenerate with the committed files directly.
+- **Rewritten in place:** the other checks rewrite `results/stepN/`, so after a run those folders hold your run's output. The cycle counts and areas must come out byte-identical.
+
+A check fails as soon as a result it guards differs. A clean run shows:
+- `verify-stepN: PASS` for every step, and `reproduce --fast: PASS` at the end;
+- `results/step6/reproduce_fast.md` rewritten with your run: one row per step, each with exit code 0 and its wall time;
+- `git status` listing changes only to records of the run itself: wall times (`results/*/runtime.json`, `results/step6/reproduce_fast.*`) and Step 0's toolchain records (`results/step0/env.txt`, `*_smoke.*`, `probes/`), which hold timings, tool versions and build dates. Any other change under `results/` means a result did not reproduce; `git diff` shows which.
+
+The files that show correctness:
+- `results/step3/native_check.md`: the C kernels against the golden model;
+- `results/step3/ops_check.md`: the custom operations against the golden model;
+- `results/step5/regression.md` and `results/step5/regression_8blocks_*.md`: each array's RTL against the golden model, 0 mismatches.
+
+If a step fails, its logs are in its work directory, `$WMCGRA_ARTIFACTS/work/stepN/`.
+
+### What is in `results/`
+Each step's folder holds its outputs:
+- `.md` files are readable tables, and each names the script that wrote it;
+- `.json` and `.csv` files hold the same data for scripts;
+- `.png` files are plots;
+- every folder's `runtime.json` records the check's wall time.
+
+| Folder | Contents |
+| --- | --- |
+| `results/step0/` | Toolchain: tool versions (`env.txt`), the CGRA-ME and DreamerV3 smoke tests, CGRA-ME's capabilities and the limits we found (`cgrame_capabilities.md`) |
+| `results/step1/` | Golden model: activation-error report (`numerics.md`), unit-test output (`tests.txt`) |
+| `results/step2/` | Workload: training curve (`train_curve.png`, `.csv`, `.md`), fixed-point accuracy against float32 (`accuracy.md`, `accuracy_ablation.md`), value ranges (`range_summary.md`), CPU and GPU baselines (`baseline.md`), the test-vector set (`vector_set.md`) |
+| `results/step3/` | Mapping: every kernel × array mapping with its II and utilization (`mapping.md`), attempts that failed or are only reported (`attempts.md`, `attempts_ilp.md`), where each operation is placed (`placement.md`), the analytical cycle model (`analytical.md`), native C and custom-op checks, dataflow graphs (`dfg/`) |
+| `results/step4/` | RTL: lint, the shared-array check, the smoke test, the host-protocol tests |
+| `results/step5/` | Evaluation: the regressions (`regression*.md`), cycle counts (`cycles.md`, `.csv`), synthesis (`synth.md`), the comparison summary (`summary.md`), plots (`cycles.png`, `area.png`, `generic_kernels.png`) |
+| `results/step6/` | The reproduction record (`reproduce_fast.md`) |
+| `results/step7/` | `dynhid0`: every mapping attempt (`dynhid0_map.md`), the composed block step (`dynhid0_step.md`), dataflow graphs (`dfg/`) |
 
 Each step can also be run on its own. These are the wall times on a 16-core machine:
 
@@ -137,7 +178,7 @@ Large and regenerable files are not in git:
 - training logs;
 - work directories.
 
-They live under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`). If a step fails, its work directory under `$WMCGRA_ARTIFACTS/work/` holds the logs.
+They live under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`).
 
 ## Repository layout
 

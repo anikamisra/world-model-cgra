@@ -122,7 +122,7 @@ Sources: `results/step5/cycles.csv`, `results/step5/synth.json`, `results/step5/
 
 **What.** `make reproduce-fast` re-runs every step's check from committed inputs (no training, no network); `make verify-step6` runs it in a fresh clone and checks that every result number in `WRITEUP.md` cites its `results/` file. Verifying found a CGRA-ME ILPMapper bug (a route reading the previous iteration's value; fixed in our patch) and stray writes in the Step 0 harness. A final audit of every step added a guard for the generic kernels' 32-bit rounding limit, a check that drain-tail stores never clobber data a later kernel reads, and the host-protocol tests; no committed result changed.
 
-**Results** (`results/step6/reproduce_fast.json`): every target passes in a fresh clone of commit `faf59b0`, 1,707 s in all on one 16-core node (`verify-step0` 409 s, `verify-step1` 5 s, `verify-step2` 11 s, `verify-step3` 593 s, `verify-step4` 184 s, `verify-step5` 310 s, `verify-step7` 195 s).
+**Results** (`results/step6/reproduce_fast.json`): every target passes in a fresh clone of commit `f8c5928`, 1,712 s in all on one 16-core node (`verify-step0` 409 s, `verify-step1` 5 s, `verify-step2` 10 s, `verify-step3` 595 s, `verify-step4` 185 s, `verify-step5` 311 s, `verify-step7` 197 s).
 
 ## Step 7: A second kernel, `dynhid0` (theoretical exploration)
 

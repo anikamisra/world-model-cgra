@@ -91,6 +91,7 @@ git clone --recurse-submodules https://github.com/anikamisra/world-model-cgra.gi
 cd world-model-cgra
 make setup     # Python venv, DreamerV3 submodule, hardware image, CGRA-ME build, Nangate45 library
 ```
+The first `make setup` builds the hardware image and compiles CGRA-ME, which takes a while. Each parallel compile job needs a few GB of memory, so setup picks the job count from the CPUs and the memory limit it detects; set `JOBS` to override it. Running `make setup` again is quick: CGRA-ME is rebuilt only when its source, our patch or the compiler changes.
 
 **Linux without Docker:** source the environment file first, in every shell. It keeps the venv, artifacts and caches under `$WMCGRA_SCRATCH` and runs the hardware image with Singularity.
 ```sh
@@ -98,6 +99,10 @@ export WMCGRA_SCRATCH=/path/to/large/scratch/wmcgra
 export WMCGRA_CONTAINER_MODULE=singularity    # only if the runtime is an environment module
 source scripts/cluster_env.sh
 make setup
+```
+**On a shared cluster, run `make setup` and the `verify` / `reproduce` targets inside a compute-node job, not on a login node.** Login nodes usually cap each user's memory at a few GB, so even setup there would be very slow. A job with 16 CPUs and 64 GB is enough for every step; only retraining DreamerV3 also needs a GPU. On SLURM, for example, from the repository folder after the exports above (add your own account and partition):
+```sh
+sbatch --cpus-per-task=16 --mem=64G --time=01:00:00 --wrap "source scripts/cluster_env.sh && make setup"
 ```
 
 ### Run

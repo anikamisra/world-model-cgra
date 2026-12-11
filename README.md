@@ -114,6 +114,42 @@ This runs a setup check and then every step's check in order (`verify-step0` …
 - reruns the RTL regression on every vector file;
 - resynthesizes the arrays, requiring the cycle counts and areas to be byte-identical.
 
+
+### Checking the results
+Every check regenerates its step's results from committed inputs.
+- **Compared without writing:** the mapping, RTL and Step 7 checks compare what they regenerate with the committed files directly.
+- **Rewritten in place:** the other checks rewrite `results/stepN/`, so after a run those folders hold your run's output. The cycle counts and areas must come out byte-identical.
+
+A check fails as soon as a result it guards differs. A clean run shows:
+- `verify-stepN: PASS` for every step, and `reproduce --fast: PASS` at the end;
+- `results/step6/reproduce_fast.md` rewritten with your run: one row per step, each with exit code 0 and its wall time;
+- `git status` listing changes only to timing and environment records: `results/*/runtime.json`, `results/step6/reproduce_fast.*` and `results/step0/env.txt`. Any other change under `results/` means a result did not reproduce; `git diff` shows which.
+
+The files that show correctness:
+- `results/step3/native_check.md`: the C kernels against the golden model;
+- `results/step3/ops_check.md`: the custom operations against the golden model;
+- `results/step5/regression.md` and `results/step5/regression_8blocks_*.md`: each array's RTL against the golden model, 0 mismatches.
+
+If a step fails, its logs are in its work directory, `$WMCGRA_ARTIFACTS/work/stepN/`.
+
+### What is in `results/`
+Each step's folder holds its outputs:
+- `.md` files are readable tables, and each names the script that wrote it;
+- `.json` and `.csv` files hold the same data for scripts;
+- `.png` files are plots;
+- every folder's `runtime.json` records the check's wall time.
+
+| Folder | Contents |
+| --- | --- |
+| `results/step0/` | Toolchain: tool versions (`env.txt`), the CGRA-ME and DreamerV3 smoke tests, CGRA-ME's capabilities and the limits we found (`cgrame_capabilities.md`) |
+| `results/step1/` | Golden model: activation-error report (`numerics.md`), unit-test output (`tests.txt`) |
+| `results/step2/` | Workload: training curve (`train_curve.png`, `.csv`, `.md`), fixed-point accuracy against float32 (`accuracy.md`, `accuracy_ablation.md`), value ranges (`range_summary.md`), CPU and GPU baselines (`baseline.md`), the test-vector set (`vector_set.md`) |
+| `results/step3/` | Mapping: every kernel × array mapping with its II and utilization (`mapping.md`), attempts that failed or are only reported (`attempts.md`, `attempts_ilp.md`), where each operation is placed (`placement.md`), the analytical cycle model (`analytical.md`), native C and custom-op checks, dataflow graphs (`dfg/`) |
+| `results/step4/` | RTL: lint, the shared-array check, the smoke test, the host-protocol tests |
+| `results/step5/` | Evaluation: the regressions (`regression*.md`), cycle counts (`cycles.md`, `.csv`), synthesis (`synth.md`), the comparison summary (`summary.md`), plots (`cycles.png`, `area.png`, `generic_kernels.png`) |
+| `results/step6/` | The reproduction record (`reproduce_fast.md`) |
+| `results/step7/` | `dynhid0`: every mapping attempt (`dynhid0_map.md`), the composed block step (`dynhid0_step.md`), dataflow graphs (`dfg/`) |
+
 Each step can also be run on its own. These are the wall times on a 16-core machine:
 
 | Target | Time |
@@ -142,7 +178,7 @@ Large and regenerable files are not in git:
 - training logs;
 - work directories.
 
-They live under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`). If a step fails, its work directory under `$WMCGRA_ARTIFACTS/work/` holds the logs.
+They live under `$WMCGRA_ARTIFACTS` (default `~/world-model-cgra-artifacts`).
 
 ## Repository layout
 

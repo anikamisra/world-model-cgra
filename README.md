@@ -123,7 +123,7 @@ Every check regenerates its step's results from committed inputs.
 A check fails as soon as a result it guards differs. A clean run shows:
 - `verify-stepN: PASS` for every step, and `reproduce --fast: PASS` at the end;
 - `results/step6/reproduce_fast.md` rewritten with your run: one row per step, each with exit code 0 and its wall time;
-- `git status` listing changes only to timing and environment records: `results/*/runtime.json`, `results/step6/reproduce_fast.*` and `results/step0/env.txt`. Any other change under `results/` means a result did not reproduce; `git diff` shows which.
+- `git status` listing changes only to records of the run itself: wall times (`results/*/runtime.json`, `results/step6/reproduce_fast.*`) and Step 0's toolchain records (`results/step0/env.txt`, `*_smoke.*`, `probes/`), which hold timings, tool versions and build dates. Any other change under `results/` means a result did not reproduce; `git diff` shows which.
 
 The files that show correctness:
 - `results/step3/native_check.md`: the C kernels against the golden model;

@@ -12,3 +12,5 @@ results.xml
 .DS_Store
 # Gurobi writes a log into the working directory
 gurobi.log
+# scripts/reproduce.sh's per-step log (results/step6/reproduce_fast.{json,md} are the record)
+results/step6/reproduce_fast.tsv
